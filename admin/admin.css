@@ -84,3 +84,62 @@ dialog.confirm-dialog::backdrop{background:#102e25a6;backdrop-filter:blur(4px)}
 /* Al Misbah branded, non-blocking loading states */
 .admin-boot{min-height:100dvh;display:grid;place-items:center;padding:20px}.admin-boot .admin-loading{width:min(420px,100%);margin:0;min-height:260px}.admin-loading{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:30px;color:var(--green);background:radial-gradient(ellipse at center,#f7fbf7 0,#fff 72%)}.loading-emblem{position:relative;width:85px;height:85px;border-radius:50%;display:grid;place-items:center;background:#fff;margin-bottom:9px;box-shadow:0 8px 30px #0e3e2e10}.loading-emblem:before,.loading-emblem:after{content:"";position:absolute;inset:0;border:3px solid #e0eee5;border-top-color:#177a55;border-right-color:#ceac65;border-radius:50%;animation:almisbah-rotate 1.15s linear infinite}.loading-emblem:after{inset:7px;border:1px solid #d6e6da;border-bottom-color:#cdaa60;animation:almisbah-rotate 2.2s linear infinite reverse}.loading-emblem img{position:relative;width:43px;height:43px;object-fit:contain}.admin-loading strong{font-size:16px;font-weight:700;letter-spacing:-.15px}.admin-loading>span{font-size:12px;color:var(--muted)}.btn.is-loading:before{content:"";width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;flex-shrink:0;animation:almisbah-rotate .8s linear infinite}@keyframes almisbah-rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.loading-emblem:before,.loading-emblem:after,.btn.is-loading:before{animation:none}}
 .login .brand small{color:#755320}
+
+.payment-actions{display:flex;flex-wrap:wrap;gap:9px}
+.payment-search .matches{display:grid;gap:8px;padding-top:15px;max-height:48dvh;overflow:auto}
+.payment-search .matches button{display:grid;text-align:start;gap:4px;background:#f3f7f3;color:#153d31;border:1px solid #d6e4db;padding:15px;border-radius:12px;overflow-wrap:anywhere}
+.payment-search .matches button:hover{border-color:#175544}
+.payment-search .matches span{font-size:13px;color:#4b6259}
+.payment-search .matches strong{color:#13614b}
+.sidebar{background:#0c392f}
+.sidebar .brand small{color:#e2c383}
+#view .panel,#view .stats .card{border-radius:16px;box-shadow:0 3px 18px #16362706}
+#view h1,.login h1{letter-spacing:-.035em}
+#fields textarea{line-height:1.55}
+@media(max-width:600px){.payment-actions{width:100%}.payment-actions button{flex:auto}}
+
+.student-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 22px}
+
+dialog [hidden]{display:none!important}
+dialog details{margin-block:14px;overflow-wrap:anywhere}dialog summary{cursor:pointer;font-weight:650}
+
+/* Daily operations */
+.daily-plan{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:16px 0;padding:20px 24px;background:#103f34;color:#fffcf3;border-radius:16px;box-shadow:inset 4px 0 #d4ab60}
+.daily-plan>div{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+.daily-plan span{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;font-weight:700;color:#f0d69f}
+.daily-plan strong{font-size:18px;line-height:1.35;white-space:pre-line}
+.daily-plan a{color:#fff8e6;font-size:14px;font-weight:600;text-underline-offset:4px}
+.daily-plan .btn{background:#fff8e6;color:#123f36}
+.review-tasks,.void-form{margin:14px 0;padding:14px 16px;border:1px solid #d1e2d9;background:#f4f8f4;border-radius:13px}
+.review-tasks .guardian-step{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.review-tasks p,.review-tasks small{color:#39534c;line-height:1.55;margin:0;overflow-wrap:anywhere}
+.review-tasks small{display:block;margin-top:6px}
+.review-tasks details{margin:8px 0}
+.review-tasks details label,.void-form label{margin:12px 0}
+.review-tasks #decisionHelp:not(:empty){padding-top:8px;color:#70470d;font-weight:600}
+.review-tasks .student-tools{margin-bottom:0}
+.receipt-row .muted{overflow-wrap:anywhere}
+@media(max-width:650px){
+ .daily-plan{padding:16px 18px}
+ .daily-plan a{display:inline-flex;align-items:center;min-height:44px}
+ .student-tools>.btn{min-height:44px;flex:1 1 auto}
+ .review-tasks,.void-form{padding:12px}
+ .review-tasks input,.void-form input{font-size:16px}
+}
+
+/* Export scope and report filters */
+.export-review{width:min(510px,calc(100% - 24px))}
+.export-review form{display:grid;gap:14px}
+.export-review h2,.export-review p{margin:0}
+.export-review .field-summary{padding:12px 14px;background:#eff6f1;border-radius:10px;color:#245042;line-height:1.6;font-size:14px}
+.export-review small{color:#4a635c;line-height:1.55}
+.export-review .message:empty{display:none}
+.history-filter{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:20px 0 10px}
+.history-filter label{flex:1 1 160px;max-width:235px;min-width:0}
+.history-filter input,.history-filter select,.history-filter button{min-height:44px;min-width:0}
+#historyRows{padding-top:12px}
+#historyRows td:last-child{overflow-wrap:anywhere;white-space:normal;min-width:118px}
+@media(max-width:600px){
+ .history-filter label{flex-basis:100%;max-width:none}
+ .history-filter input,.history-filter select,.export-review input,.export-review select{font-size:16px;width:100%}
+}

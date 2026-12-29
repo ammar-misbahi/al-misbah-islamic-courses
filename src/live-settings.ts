@@ -41,6 +41,8 @@ export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
    if(!response.ok)throw Error('Settings unavailable');
    const result=await response.json();
    if(typeof result?.ready!=='boolean')throw Error('Invalid settings');
+   if(result.activeCourse)result.course=result.activeCourse;
+   if(typeof result.accepting==='boolean')result.admissionOpen=result.accepting;
    data=result;
   }catch{
    // Keep entered fields, but do not submit against unconfirmed pricing.

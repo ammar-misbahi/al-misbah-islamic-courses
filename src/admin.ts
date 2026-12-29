@@ -1,10 +1,12 @@
+import {courseControls} from './course-controls';
 import {editableSections,feeAt,validatedSettings,settingsSignature,normalizeFeeInput,received,due,studentCode,paymentState,financeLocked,canFinalize,MONGO_FREE_REFERENCE_BYTES,NEON_FREE_REFERENCE_BYTES,MAX_STORAGE,storageUsage,type StorageMetrics,type Finance,type SiteSettings} from './shared';
 import {compress} from './photo';
-type Student=Finance&{_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
-type Summary={total:number;pending:number;approved:number;rejected:number;today:number;photoBytes:number;photos:number};
+type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
+type Summary={dueCount?:number;linkPending?:number;cleanupPending?:number;scheduleTime?:string;total:number;pending:number;approved:number;rejected:number;today:number;photoBytes:number;photos:number};
 const root=document.querySelector<HTMLElement>('#admin')!;
 const escape=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!;
+let batchFilter='';
 let gridMode=false;let selected='Overview',page=1,q='',status='',students:Student[]=[],total=0;
 const pageRoutes:Record<string,string>={Overview:'overview',Students:'students',Payments:'payments','Website editor':'website-editor',Storage:'storage'};
 const routeForPage=(key:string)=>'/admin/'+pageRoutes[key]+'/';
@@ -14,8 +16,12 @@ function pageFromLocation(){
  return Object.keys(pageRoutes).find(key=>pageRoutes[key]===slug)||'Overview';
 }
 let loadRevision=0;
-async function navigate(next:string){if(!Object.hasOwn(pageRoutes,next))return;selected=next;const route=routeForPage(next);if(location.pathname!==route||location.hash||location.search)history.pushState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});await load()}
-window.addEventListener('popstate',()=>{if(!document.querySelector('#view'))return;[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse().forEach(d=>d.close('cancel'));selected=pageFromLocation();const route=routeForPage(selected);if(location.pathname!==route||location.hash||location.search)history.replaceState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});void load()});
+let editorDirty=()=>false;
+function canLeaveEditor(){
+ return !editorDirty()||window.confirm('Leave the editor and discard unpublished changes?');
+}
+async function navigate(next:string){if(!Object.hasOwn(pageRoutes,next)||!canLeaveEditor())return;selected=next;const route=routeForPage(next);if(location.pathname!==route||location.hash||location.search)history.pushState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});await load()}
+window.addEventListener('popstate',()=>{if(!document.querySelector('#view'))return;if(!canLeaveEditor()){history.pushState(null,'',routeForPage(selected));return}[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse().forEach(d=>d.close('cancel'));selected=pageFromLocation();const route=routeForPage(selected);if(location.pathname!==route||location.hash||location.search)history.replaceState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});void load()});
 type ConfirmOptions={title:string;message:string;action:string;danger?:boolean};
 function confirmAction(options:ConfirmOptions):Promise<boolean>{
  return new Promise(resolve=>{
@@ -57,20 +63,153 @@ const avatar=(s:Student)=>'<span class="avatar"><span aria-hidden="true">'+escap
 function table(items:Student[]){return items.length?'<div class="table-scroll student-table"><table><thead><tr><th>Student</th><th>WhatsApp</th><th>Batch</th><th>Admission</th><th>Payment</th><th>Applied</th><th></th></tr></thead><tbody>'+items.map(s=>'<tr><td class="student-name"><div class="student-identity">'+avatar(s)+'<div><strong>'+escape(s.student)+'</strong><small class="student-ref">'+escape(ref(s))+'</small><span class="muted">'+escape(s.city)+'</span></div></div></td><td data-label="WhatsApp">'+escape(s.mobile)+'</td><td data-label="Batch">'+escape(s.batch)+'</td><td data-label="Admission">'+pill(s.status)+'</td><td data-label="Payment">'+paymentPill(s)+'</td><td data-label="Applied">'+escape(new Date(s.createdAt).toLocaleDateString('en-IN'))+'</td><td class="student-action"><button class="btn secondary" data-student="'+escape(s._id)+'">View profile</button><button class="btn secondary" data-finance="'+escape(s._id)+'">Payment</button></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">No applications match this view.</div>'}
 function cards(items:Student[]){return items.length?'<div class="student-grid">'+items.map(s=>'<article class="student-card"><div class="student-cover">'+avatar(s)+pill(s.status)+'</div><div class="student-body"><h3>'+escape(s.student)+'</h3><small class="student-ref">'+escape(ref(s))+'</small><p>'+escape(s.city)+' · '+escape(s.batch)+'</p>'+paymentPill(s)+'<div class="student-meta"><span>Received<strong>'+money(received(s))+'</strong></span><span>Discount<strong>'+money(s.discount||0)+'</strong></span></div><button class="btn secondary" data-student="'+escape(s._id)+'">Open profile ↗</button><button class="btn secondary" data-finance="'+escape(s._id)+'">Payment</button></div></article>').join('')+'</div>':'<div class="empty">No applications found.</div>'}
 function bindRows(items:Student[]){document.querySelectorAll<HTMLButtonElement>('[data-student]').forEach(b=>b.onclick=()=>profile(items.find(s=>s._id===b.dataset.student)!));document.querySelectorAll<HTMLButtonElement>('[data-finance]').forEach(b=>b.onclick=()=>void financeProfile(items.find(s=>s._id===b.dataset.finance)!));document.querySelectorAll<HTMLImageElement>('.avatar img').forEach(img=>{const fail=()=>{img.hidden=true};img.addEventListener('error',fail);if(img.complete&&!img.naturalWidth)fail()})}
-function profile(s:Student){const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="profile"><div><img class="student-photo" alt="Student profile" src="/api/admin/students/'+s._id+'/photo"><p><a class="btn secondary" href="/api/admin/students/'+s._id+'/photo?download=1">Download photo</a></p></div><dl>'+Object.entries({ID:ref(s),Age:s.age,Guardian:s.guardian,WhatsApp:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Consent:s.consent?'Yes':'No','Guardian consent':s.guardianConsent?'Yes':'No',Applied:new Date(s.createdAt).toLocaleString('en-IN')}).map(([k,v])=>'<dt>'+escape(k)+'</dt><dd>'+escape(v||'—')+'</dd>').join('')+'</dl></div><hr><label>Application status<select id="changeStatus">'+['pending','approved','rejected'].map(st=>'<option '+(st===s.status?'selected':'')+'>'+st+'</option>').join('')+'</select></label><p class="message" role="status"></p><button class="btn" id="saveStatus">Save status</button> <button class="btn secondary" id="financeStudent">Fee, discount & payments</button> <button class="btn secondary" id="deleteStudent" '+(financeLocked(s)?'disabled':'')+'>Delete application</button>';document.body.append(d);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();d.querySelector<HTMLButtonElement>('#financeStudent')!.onclick=()=>{d.close();void financeProfile(s)};d.querySelector<HTMLButtonElement>('#deleteStudent')!.onclick=async()=>{if(!await confirmAction({title:'Delete application?',message:'Permanently delete '+s.student+'’s application and profile photo? This cannot be undone.',action:'Delete application',danger:true}))return;const b=d.querySelector<HTMLButtonElement>('#deleteStudent')!;b.disabled=true;try{await api('admin/students/'+s._id,'DELETE')}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';await navigate('Students');notify('Application deleted.')};d.querySelector<HTMLButtonElement>('#saveStatus')!.onclick=async()=>{const b=d.querySelector<HTMLButtonElement>('#saveStatus')!;b.disabled=true;try{await api('admin/students/'+s._id,'PATCH',{status:d.querySelector<HTMLSelectElement>('#changeStatus')!.value})}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';await navigate('Students');notify('Admission status saved.')}}
+function attachShortcuts(d:HTMLDialogElement,s:Student){
+ const tools=document.createElement('div');tools.className='student-tools';
+ const phone=s.mobile.replace(/\D/g,'');
+ const draft=(label:string,text:string)=>{
+  if(!phone)return;
+  const a=document.createElement('a');
+  a.className='btn secondary';a.textContent=label+' ↗';
+  a.href='https://wa.me/'+phone+'?text='+encodeURIComponent('Assalamu Alaikum. Al Misbah · '+ref(s)+' · '+s.batch+'\n'+text);
+  a.target='_blank';a.rel='noopener noreferrer';tools.append(a);
+ };
+ const balance=s.fee===undefined?'':(' Balance '+money(due(s))+'.');
+ draft('WhatsApp',s.fee===undefined?'Please contact me about this application.':'Received '+money(received(s))+'.'+balance);
+ if(s.age==='Under 18'&&!s.guardianConfirmed)draft('Ask guardian','Please confirm privately that you are the parent or guardian and approve this application.');
+ if(s.correctionReason)draft('Request correction','Please check the following detail and reply privately: '+s.correctionReason);
+ if(s.fee!==undefined&&due(s)>0&&s.status!=='rejected')draft('Fee reminder','The remaining course fee is '+money(due(s))+'. Please message me before paying if you have already sent it.');
+ if(s.status==='approved')draft('Class invitation','Your admission is confirmed. I will share your class details here. Please keep the invitation private.');
+ if(s.status==='approved'){
+  const sent=document.createElement('button');sent.className='btn secondary';
+  sent.textContent=s.linkSentAt?'Link sent · undo':'Mark class link sent';
+  sent.onclick=async()=>{
+   sent.disabled=true;
+   try{
+    await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,linkSent:!s.linkSentAt});
+    d.close();await load();notify('Class link status saved.');
+   }catch(e){sent.disabled=false;notify((e as Error).message,true)}
+  };
+  tools.append(sent);
+ }
+ d.querySelector('h2')?.after(tools);
+}
+function studentReview(d:HTMLDialogElement,s:Student){
+ const panel=document.createElement('section');
+ const fields=['student','mobile','email','city','education',...(s.age==='Under 18'?['guardian']:[])];
+ panel.innerHTML='<label>Reason or private note<input id="reason" maxlength="220" placeholder="Required for corrections and rejection"></label>'+
+  '<label class="check" hidden><input id="settled" type="checkbox"> Payment settled with family</label>'+
+  '<details><summary>Correct application details</summary><label>Field<select id="correctField">'+fields.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
+  '<label>Corrected value<input id="correctValue" maxlength="100"></label><button class="btn secondary" id="correct">Save correction</button></details>'+
+  (s.changes?.length?'<details><summary>Change history</summary>'+s.changes.slice().reverse().map(c=>'<p>'+new Date(c.at).toLocaleString('en-IN')+' · '+escape(c.note)+'</p>').join('')+'</details>':'');
+ const status=d.querySelector<HTMLSelectElement>('#changeStatus')!;
+ status.parentElement!.after(panel);
+ const settled=panel.querySelector<HTMLInputElement>('#settled')!;
+ const reason=panel.querySelector<HTMLInputElement>('#reason')!;
+ const saveStatus=d.querySelector<HTMLButtonElement>('#saveStatus')!;
+ const review=document.createElement('div');
+ review.className='review-tasks';
+ const isMinor=s.age==='Under 18';
+ review.innerHTML=(isMinor?'<div class="guardian-step"><p>'+(
+  s.guardianConfirmed?'Guardian confirmed privately.':'Contact the guardian privately before approving this application.')+
+  '</p><button class="btn secondary" id="guardianConfirmed">'+(s.guardianConfirmed?'Undo guardian confirmation':'Mark guardian confirmed')+'</button></div>':'')+
+  '<details '+(s.correctionReason?'open':'')+'><summary>Request a correction</summary>'+
+  '<label>What should the family check?<input id="correctionReason" maxlength="220" placeholder="For example, confirm the class year"></label>'+
+  '<small>Write only details that are safe to share. Save first, then use the WhatsApp draft.</small>'+
+  '<div class="student-tools"><button class="btn secondary" id="requestCorrection">Save request</button>'+
+  (s.correctionReason?'<button class="btn secondary" id="resolveCorrection">Mark resolved</button>':'')+'</div></details>'+
+  '<p id="decisionHelp" role="status"></p>';
+ panel.before(review);
+ const request=review.querySelector<HTMLInputElement>('#correctionReason')!;
+ request.value=s.correctionReason||'';
+ const change=async(payload:{guardianConfirmed:boolean}|{correctionReason:string},text:string)=>{
+  const buttons=Array.from(d.querySelectorAll<HTMLButtonElement>('button:not(.close):enabled'));
+  buttons.forEach(b=>b.disabled=true);
+  try{
+   await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,...payload});
+   d.close();await load();notify(text);
+  }catch(e){
+   const m=d.querySelector('.message')!;m.textContent=(e as Error).message;m.scrollIntoView({block:'nearest'});
+   buttons.forEach(b=>b.disabled=false);
+  }
+ };
+ const guardian=review.querySelector<HTMLButtonElement>('#guardianConfirmed');
+ if(guardian)guardian.onclick=async()=>{
+  if(await confirmAction({title:s.guardianConfirmed?'Undo guardian confirmation?':'Confirm guardian contact?',message:s.guardianConfirmed?'Remove the recorded guardian confirmation.':'Confirm only if you personally checked that the guardian approves this student’s application.',action:s.guardianConfirmed?'Undo':'Confirm guardian'}))
+   await change({guardianConfirmed:!s.guardianConfirmed},'Guardian status updated.');
+ };
+ request.oninput=()=>request.setCustomValidity('');
+ review.querySelector<HTMLButtonElement>('#requestCorrection')!.onclick=()=>{
+  if(!request.value.trim()){request.setCustomValidity('Enter the detail to check.');request.reportValidity();return}
+  void change({correctionReason:request.value.trim()},'Request saved. Open the profile to send the private WhatsApp draft.');
+ };
+ const resolve=review.querySelector<HTMLButtonElement>('#resolveCorrection');
+ if(resolve)resolve.onclick=()=>void change({correctionReason:''},'Correction resolved.');
+ const syncDecision=()=>{
+  const approving=status.value==='approved'&&s.status!=='approved';
+  const guardianMissing=approving&&isMinor&&!s.guardianConfirmed;
+  const correctionPending=approving&&!!s.correctionReason;
+  const blocked=guardianMissing||correctionPending;
+  const exception=approving&&(s.fee===undefined||due(s)>0);
+  const rejecting=status.value==='rejected';
+  settled.parentElement!.hidden=!rejecting||received(s)===0;
+  saveStatus.disabled=blocked;
+  reason.required=rejecting||exception;
+  reason.setCustomValidity('');
+  reason.placeholder=exception?'Explain the fee exception':'Required for corrections and rejection';
+  review.querySelector('#decisionHelp')!.textContent=guardianMissing?'Guardian confirmation is required before approval.':correctionPending?'Resolve the requested correction before approving.':exception?'Record payment first or document why you are approving with an outstanding fee. No payment will be recorded.':rejecting?'Explain the rejection and verify any settlement with the family.':'';
+ };
+ status.onchange=syncDecision;reason.oninput=()=>reason.setCustomValidity('');syncDecision();
+ const field=panel.querySelector<HTMLSelectElement>('#correctField')!;
+ const value=panel.querySelector<HTMLInputElement>('#correctValue')!;
+ const fill=()=>{value.value=String(s[field.value as keyof Student]||'')};
+ field.onchange=fill;fill();
+ const button=panel.querySelector<HTMLButtonElement>('#correct')!;
+ button.onclick=async()=>{
+  button.disabled=true;
+  try{
+   await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,field:field.value,value:value.value,reason:panel.querySelector<HTMLInputElement>('#reason')!.value});
+   d.close();await load();notify('Correction saved.');
+  }catch(e){d.querySelector('.message')!.textContent=(e as Error).message;button.disabled=false}
+ };
+}
+function profile(s:Student){const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="profile"><div><img class="student-photo" alt="Student profile" src="/api/admin/students/'+s._id+'/photo"><p><a class="btn secondary" href="/api/admin/students/'+s._id+'/photo?download=1">Download photo</a></p></div><dl>'+Object.entries({ID:ref(s),Age:s.age,Guardian:s.guardian,WhatsApp:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Consent:s.consent?'Yes':'No','Guardian consent':s.guardianConsent?'Yes':'No',Applied:new Date(s.createdAt).toLocaleString('en-IN')}).map(([k,v])=>'<dt>'+escape(k)+'</dt><dd>'+escape(v||'—')+'</dd>').join('')+'</dl></div><hr><label>Application status<select id="changeStatus">'+['pending','approved','rejected'].map(st=>'<option '+(st===s.status?'selected':'')+'>'+st+'</option>').join('')+'</select></label><p class="message" role="status"></p><button class="btn" id="saveStatus">Save status</button> <button class="btn secondary" id="financeStudent">Fee, discount & payments</button> <button class="btn secondary" id="deleteStudent" '+(financeLocked(s)?'disabled':'')+'>Delete application</button>';document.body.append(d);attachShortcuts(d,s);studentReview(d,s);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();d.querySelector<HTMLButtonElement>('#financeStudent')!.onclick=()=>{d.close();void financeProfile(s)};d.querySelector<HTMLButtonElement>('#deleteStudent')!.onclick=async()=>{if(!await confirmAction({title:'Delete application?',message:'Permanently delete '+s.student+'’s application and profile photo? This cannot be undone.',action:'Delete application',danger:true}))return;const b=d.querySelector<HTMLButtonElement>('#deleteStudent')!;b.disabled=true;let pending=false;try{pending=!!(await api<{cleanupPending?:boolean}>('admin/students/'+s._id,'DELETE')).cleanupPending}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify(pending?'Application deleted. Open Storage in a minute to retry photo removal.':'Application deleted.')};d.querySelector<HTMLButtonElement>('#saveStatus')!.onclick=async()=>{const b=d.querySelector<HTMLButtonElement>('#saveStatus')!;
+ const reason=d.querySelector<HTMLInputElement>('#reason')!;
+ if(reason.required&&!reason.value.trim()){reason.setCustomValidity('Enter the reason for this decision.');reason.reportValidity();return}
+ b.disabled=true;try{await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,reason:d.querySelector<HTMLInputElement>('#reason')!.value,settled:d.querySelector<HTMLInputElement>('#settled')!.checked,status:d.querySelector<HTMLSelectElement>('#changeStatus')!.value})}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify('Admission status saved.')}}
 async function financeProfile(s:Student,successMessage=""){
  let site:SiteSettings;try{site=await api<SiteSettings>('admin/settings')}catch(e){$('#message').textContent=(e as Error).message;return}
  const fee=s.fee??feeAt(site,new Date(s.createdAt),s.batch),locked=financeLocked(s),current={...s,fee};
- const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="finance-head"><small>'+escape(ref(s))+'</small>'+paymentPill(current)+'</div><section class="finance-box"><div class="payment-totals"><div><span>Net fee</span><strong>'+money(fee-(s.discount||0))+'</strong></div><div><span>Received</span><strong>'+money(received(s))+'</strong></div><div><span>Balance</span><strong>'+money(due(current))+'</strong></div></div>'+(locked?'<div class="locked-note">🔒 Payment finalized. Fee, batch, discount and receipts are now read-only.</div>':'')+'<label>Selected batch<select id="studentBatch" '+(locked?'disabled':'')+'>'+['Afternoon','Night','Both',...(s.batch==='Either'?['Either']:[])].map(b=>'<option '+(b===s.batch?'selected':'')+'>'+b+'</option>').join('')+'</select></label><div class="field-grid"><label>Course fee (₹)<input type="number" min="0" step="1" id="studentFee" value="'+fee+'" '+(locked?'disabled':'')+'></label><label>Discount (₹)<input type="number" min="0" step="1" id="studentDiscount" value="'+(s.discount||0)+'" '+(locked?'disabled':'')+'></label></div><div class="fee-preview" id="feePreview"></div>'+(!locked?'<button class="btn" id="savePrice">Save batch & fee</button><hr><h3>Record received payment</h3><p>Enter only money you have actually received.</p><div class="field-grid"><label>Amount (₹)<input id="receiptAmount" type="number" min="1" step="1" value="'+(due(current)||'')+'"></label><label>Payment date<input id="receiptDate" type="date"></label></div><label>Reference (optional)<input id="receiptRef" maxlength="100" placeholder="UPI reference or cash"></label><button class="btn" id="saveReceipt">Record payment</button>':'')+'<h3>Payment history</h3>'+((s.receipts||[]).map(r=>'<div class="receipt-row"><div>'+money(r.amount)+' · '+escape(r.date)+'<small>'+escape(r.reference)+'</small></div>'+(r.voided?'<span class="muted">Voided</span>':locked?'':'<button class="under" data-void="'+escape(r.id)+'">Void</button>')+'</div>').join('')||'<p>No receipts recorded yet.</p>')+(!locked?'<div class="finalize-box"><strong>Finalize payment</strong><p>Only after the balance is cleared. Finalizing permanently locks this payment record.</p><button class="btn" id="finalizePayment" '+(canFinalize(current)?'':'disabled')+'>Finalize & lock</button></div>':'')+'<p class="message" role="status"></p></section>';
- document.body.append(d);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();
+ const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="finance-head"><small>'+escape(ref(s))+'</small>'+paymentPill(current)+'</div><section class="finance-box"><div class="payment-totals"><div><span>Net fee</span><strong>'+money(fee-(s.discount||0))+'</strong></div><div><span>Received</span><strong>'+money(received(s))+'</strong></div><div><span>Balance</span><strong>'+money(due(current))+'</strong></div></div>'+(locked?'<div class="locked-note">🔒 Payment finalized. Fee, batch, discount and receipts are now read-only.</div>':'')+'<label>Selected batch<select id="studentBatch" '+(locked?'disabled':'')+'>'+['Afternoon','Night','Both',...(s.batch==='Either'?['Either']:[])].map(b=>'<option '+(b===s.batch?'selected':'')+'>'+b+'</option>').join('')+'</select></label><div class="field-grid"><label>Course fee (₹)<input type="number" min="0" step="1" id="studentFee" value="'+fee+'" '+(locked?'disabled':'')+'></label><label>Discount (₹)<input type="number" min="0" step="1" id="studentDiscount" value="'+(s.discount||0)+'" '+(locked?'disabled':'')+'></label></div><div class="fee-preview" id="feePreview"></div>'+(!locked?'<button class="btn" id="savePrice">Save batch & fee</button><hr><h3>Record received payment</h3><p>Enter only money you have actually received.</p><div class="field-grid"><label>Amount (₹)<input id="receiptAmount" type="number" min="1" step="1" value="'+(due(current)||'')+'"></label><label>Payment date<input id="receiptDate" type="date"></label></div><label>Reference (optional)<input id="receiptRef" maxlength="100" placeholder="UPI reference or cash"></label><button class="btn" id="saveReceipt">Record payment</button>':'')+'<h3>Payment history</h3>'+((s.receipts||[]).map(r=>'<div class="receipt-row"><div>'+money(r.amount)+' · '+escape(r.date)+'<small>'+escape(r.reference)+'</small></div>'+(r.voided?'<span class="muted">Voided'+(r.voidReason?' · '+escape(r.voidReason):'')+'</span>':locked?'':'<button class="under" data-void="'+escape(r.id)+'">Void</button>')+'</div>').join('')||'<p>No receipts recorded yet.</p>')+(!locked?'<div class="finalize-box"><strong>Finalize payment</strong><p>Only after the balance is cleared. Finalizing permanently locks this payment record.</p><button class="btn" id="finalizePayment" '+(canFinalize(current)?'':'disabled')+'>Finalize & lock</button></div>':'')+'<p class="message" role="status"></p></section>';
+ document.body.append(d);attachShortcuts(d,s);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();
  if(successMessage){const notice=document.createElement('div');notice.className='finance-success';notice.setAttribute('role','status');notice.textContent='✓ '+successMessage;d.querySelector('.finance-head')?.after(notice)}
  const field=(id:string)=>d.querySelector<HTMLInputElement>('#'+id)!;const preview=()=>{const net=Math.max(0,Number(field('studentFee').value)-Number(field('studentDiscount').value));d.querySelector('#feePreview')!.textContent='Net '+money(net)+' · received '+money(received(s))+' · due '+money(Math.max(0,net-received(s)))};field('studentFee').oninput=preview;field('studentDiscount').oninput=preview;preview();
  if(locked)return;
+ let receiptAttempt='',previousEntry='';
+ const paymentInput=field('receiptAmount');
+ const hint=document.createElement('p');hint.className='fee-preview';hint.setAttribute('aria-live','polite');
+ field('receiptRef').parentElement?.after(hint);
+ const onAmount=()=>{
+  const amount=Number(paymentInput.value);
+  const balance=due(current)-amount;
+  hint.textContent=!Number.isInteger(amount)||amount<0?'Enter a whole rupee amount.':balance<0?'Amount exceeds balance.':'Balance after entry  '+money(balance);
+ };
+ paymentInput.addEventListener('input',onAmount);onAmount();
+ if(typeof Worker!=='undefined'){
+  const ledger=new Worker('/ledger-worker.js?v=1');
+  let request=0;
+  const preview=()=>ledger.postMessage({request:++request,fee,discount:s.discount||0,receipts:(s.receipts||[]).map(r=>({amount:r.amount,voided:!!r.voided})),amount:Number(paymentInput.value)});
+  ledger.onmessage=({data})=>{
+   if(data.request!==request||data.balance===null)return;
+   hint.textContent=data.balance===-2?'Amount exceeds balance.':data.balance<0?'Check fee and payment amounts.':'Balance after entry  '+money(data.balance);
+  };
+  paymentInput.addEventListener('input',preview);preview();
+  d.addEventListener('close',()=>ledger.terminate(),{once:true});
+ }
  field('receiptDate').value=new Date(Date.now()+19800000).toISOString().slice(0,10);
  const select=d.querySelector<HTMLSelectElement>('#studentBatch')!;select.onchange=()=>{field('studentFee').value=String(select.value===s.batch?fee:feeAt(site,new Date(s.createdAt),select.value));preview()};
  const save=async(v:{action:string;[key:string]:unknown})=>{
   const buttons=Array.from(d.querySelectorAll<HTMLButtonElement>('button:not(.close)')),old=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);
-  try{await api('admin/students/'+s._id+'/finance','PATCH',v)}catch(e){if(d.isConnected){const message=d.querySelector('.message')!;message.classList.remove('success-message');message.textContent=(e as Error).message;message.scrollIntoView({block:'nearest'});buttons.forEach((b,i)=>b.disabled=old[i])}else notify((e as Error).message,true);return}
+  try{await api('admin/students/'+s._id+'/finance','PATCH',{...v,ifMatch:s.updatedAt})}catch(e){if(d.isConnected){const message=d.querySelector('.message')!;message.classList.remove('success-message');message.textContent=(e as Error).message;message.scrollIntoView({block:'nearest'});buttons.forEach((b,i)=>b.disabled=old[i])}else notify((e as Error).message,true);return}
   d.close();
   if(v.action==='finalize'){await navigate('Payments');notify('Payment finalized and locked.');return}
   const message=v.action==='receipt'?'Payment recorded successfully.':v.action==='price'?'Batch and fee saved.':'Receipt voided.';
@@ -80,13 +219,128 @@ async function financeProfile(s:Student,successMessage=""){
   notify(message+' Refresh the student to view the latest details.');
  };
  field('savePrice').onclick=()=>void save({action:'price',fee:Number(field('studentFee').value),discount:Number(field('studentDiscount').value),batch:select.value});
- field('saveReceipt').onclick=async()=>{const amount=Number(field('receiptAmount').value),date=field('receiptDate').value,reference=field('receiptRef').value;if(!Number.isInteger(amount)||amount<1||!date){const m=d.querySelector('.message')!;m.classList.remove('success-message');m.textContent='Enter a valid payment amount and date.';return}if(await confirmAction({title:'Record received payment?',message:'Record '+money(amount)+' as received from '+s.student+'. Only confirm if the money has actually been received.',action:'Record payment'}))void save({action:'receipt',amount,date,reference})};
+ field('saveReceipt').onclick=async()=>{const amount=Number(field('receiptAmount').value),date=field('receiptDate').value,reference=field('receiptRef').value;if(!Number.isInteger(amount)||amount<1||!date){const m=d.querySelector('.message')!;m.classList.remove('success-message');m.textContent='Enter a valid payment amount and date.';return}if(amount>due(current)){hint.textContent='Amount exceeds balance.';return}
+ const entry=JSON.stringify([amount,date,reference.trim()]);
+ if(previousEntry!==entry){previousEntry=entry;receiptAttempt=crypto.randomUUID()}
+ if(await confirmAction({title:'Record received payment?',message:'Record '+money(amount)+' from '+s.student+' ('+ref(s)+') on '+date+'. New balance '+money(due(current)-amount)+'. Only confirm if the money has actually been received.',action:'Record payment'}))void save({action:'receipt',amount,date,reference,operationId:receiptAttempt})};
  field('finalizePayment').onclick=async()=>{if(await confirmAction({title:'Finalize and lock payment?',message:'Finalize '+s.student+'’s payment record. After confirmation, its fee, batch, discount and receipts cannot be changed.',action:'Finalize & lock',danger:true}))void save({action:'finalize'})};
- d.querySelectorAll<HTMLButtonElement>('[data-void]').forEach(b=>b.onclick=async()=>{if(await confirmAction({title:'Void receipt?',message:'This receipt will no longer count toward the student’s received payments. Voiding does not issue a refund.',action:'Void receipt',danger:true}))void save({action:'void',id:b.dataset.void})});
+ d.querySelectorAll<HTMLButtonElement>('[data-void]').forEach(b=>b.onclick=()=>{
+  const row=b.closest('.receipt-row')!;
+  const form=document.createElement('form');
+  form.className='void-form';
+  form.innerHTML='<label>Why is this receipt incorrect?<input name="reason" required maxlength="200" placeholder="For example, duplicate entry"></label><button class="btn">Review void</button> <button type="button" class="btn secondary">Cancel</button>';
+  b.hidden=true;row.after(form);
+  const field=form.querySelector('input')!;field.focus();
+  field.oninput=()=>field.setCustomValidity('');
+  form.querySelector<HTMLButtonElement>('button[type=button]')!.onclick=()=>{form.remove();b.hidden=false;b.focus()};
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const reason=field.value.trim();
+   if(!reason){field.setCustomValidity('Enter the reason for voiding this receipt.');field.reportValidity();return}
+   if(await confirmAction({title:'Void this receipt?',message:'Reason: '+reason+'. This removes the receipt from totals. No refund will be sent.',action:'Void receipt',danger:true}))void save({action:'void',id:b.dataset.void,reason});
+  };
+ });
 
 }
-async function overview(rev:number){const [s,list]=await Promise.all([api<Summary>('admin/summary'),api<{items:Student[]}>('admin/students?page=1')]);if(rev!==loadRevision)return;$('#view').innerHTML=heading('Overview','Assalamu Alaikum','Manage Al Misbah admissions in one place.')+'<div class="stats">'+[['Total students',s.total],['Pending',s.pending],['Approved',s.approved],['Last 24 hours',s.today]].map(([l,v])=>'<div class="card"><div class="stat-label">'+l+'</div><div class="stat-value">'+v+'</div></div>').join('')+'</div><div class="panel"><h2>Recent applications</h2>'+table(list.items.slice(0,8))+'</div>';bindRows(list.items)}
-async function list(rev:number){const r=await api<{items:Student[];total:number;page:number}>('admin/students?'+new URLSearchParams({q,status,page:String(page)}));if(rev!==loadRevision)return;students=r.items;total=r.total;$('#view').innerHTML=heading('Admissions','Students','Review applications, inspect profiles and update admission status.')+'<div class="panel"><div class="toolbar"><input id="search" aria-label="Search students by name, ID or number" placeholder="Search name, ID or number" value="'+escape(q)+'"><select id="filter" aria-label="Filter by admission status" style="width:auto">'+['','pending','approved','rejected'].map(s=>'<option value="'+s+'" '+(s===status?'selected':'')+'>'+(s||'All statuses')+'</option>').join('')+'</select><button class="btn secondary" id="applyFilter">Search</button><div class="segmented"><button id="tableMode" class="'+(!gridMode?'on':'')+'">☷ List</button><button id="gridMode" class="'+(gridMode?'on':'')+'">▦ Grid</button></div><select id="exportFormat" aria-label="Export format"><option value="csv">Google Sheets / CSV</option><option value="excel">Excel (.xlsx)</option><option value="word">Word (.docx)</option><option value="pdf">PDF / Print</option></select><button class="btn" id="export">Export ↓</button></div>'+(gridMode?cards(students):table(students))+'<div class="toolbar"><button class="btn secondary" id="prev" '+(page<=1?'disabled':'')+'>Previous</button><span class="muted">Page '+page+' · '+total+' records</span><button class="btn secondary" id="next" '+(page*50>=total?'disabled':'')+'>Next</button></div></div>';bindRows(students);$('#tableMode').onclick=()=>{gridMode=false;void load()};$('#gridMode').onclick=()=>{gridMode=true;void load()};$('#applyFilter').onclick=()=>{q=$<HTMLInputElement>('#search').value;status=$<HTMLSelectElement>('#filter').value;page=1;void load()};$('#search').onkeydown=e=>{if(e.key==='Enter')$('#applyFilter').click()};$('#filter').onchange=()=>$('#applyFilter').click();$('#prev').onclick=()=>{page--;void load()};$('#next').onclick=()=>{page++;void load()};$('#export').onclick=async()=>{const b=$<HTMLButtonElement>('#export');b.disabled=true;try{const all:Student[]=[];for(let p=1;;p++){const r=await api<{items:Student[];total:number}>('admin/students?'+new URLSearchParams({q,status,page:String(p)}));all.push(...r.items);if(all.length>=r.total||!r.items.length)break;}if(!all.length)throw Error('No students to export');if(!await confirmAction({title:'Export student records?',message:'Export '+all.length+' student record'+(all.length===1?'':'s')+'. The file contains private information. Keep it secure and use it only for authorized administration.',action:'Export records'}))return;const rows=all.map(s=>({Student:s.student,ID:ref(s),Age:s.age,Guardian:s.guardian,Mobile:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Status:s.status,PaymentStatus:paymentState(s),Applied:s.createdAt,Fee:s.fee,Discount:s.discount||0,Received:received(s),Balance:s.fee===undefined?'Not set':due(s),Consent:s.consent,GuardianConsent:s.guardianConsent,PrivacyVersion:s.privacyVersion||'Previous version'}));const {exportRows}=await import('./exports');await exportRows($<HTMLSelectElement>('#exportFormat').value,rows);notify('Export prepared.')}catch(e){$('#message').textContent=(e as Error).message}finally{b.disabled=false}}}
+async function overview(rev:number){const [s,list]=await Promise.all([api<Summary>('admin/summary'),api<{items:Student[]}>('admin/students?page=1')]);if(rev!==loadRevision)return;$('#view').innerHTML=heading('Overview','Assalamu Alaikum','Manage Al Misbah admissions in one place.')+'<div class="stats">'+[['Total students',s.total],['Pending',s.pending],['Approved',s.approved],['Last 24 hours',s.today]].map(([l,v])=>'<div class="card"><div class="stat-label">'+l+'</div><div class="stat-value">'+v+'</div></div>').join('')+'</div><div class="student-tools"><button class="btn" id="overviewPayment">+ Add payment</button><button class="btn secondary" id="newApps">Pending applications</button><button class="btn secondary" id="pendingLinks">Class links to send</button></div><div class="panel"><h2>Recent applications</h2>'+table(list.items.slice(0,8))+'</div>';bindRows(list.items);
+ const actions=$('#overviewPayment').parentElement!;
+ const schedule=document.createElement('section');
+ schedule.className='daily-plan';
+ schedule.innerHTML='<div><span>Class schedule · IST</span><strong>'+escape(s.scheduleTime||'Timings to be confirmed')+'</strong></div><a href="/schedule/" target="_blank" rel="noopener">View schedule ↗</a>';
+ actions.before(schedule);
+ const countLabel=(label:string,count?:number)=>label+(typeof count==='number'?' · '+count:'');
+ $('#pendingLinks').textContent=countLabel('Class links to send',s.linkPending);
+ $('#newApps').textContent=countLabel('Pending applications',s.pending);
+ const queue=(label:string,go:()=>void)=>{
+  const b=document.createElement('button');b.className='btn secondary';b.textContent=label;b.onclick=go;actions.append(b);
+ };
+ const show=(filter:string)=>{q='';batchFilter='';page=1;status=filter;void navigate('Students')};
+ queue(countLabel('Balance due',s.dueCount),()=>show('due'));
+ queue('Corrections',()=>show('correction'));
+ if(s.cleanupPending)queue(countLabel('Photo cleanup',s.cleanupPending),()=>void navigate('Storage'));
+ $('#newApps').onclick=()=>show('pending');$('#pendingLinks').onclick=()=>show('link-pending');$('#overviewPayment').onclick=openPaymentSearch;
+}
+async function list(rev:number){const r=await api<{items:Student[];total:number;page:number}>('admin/students?'+new URLSearchParams({q,status,batch:batchFilter,page:String(page)}));if(rev!==loadRevision)return;students=r.items;total=r.total;$('#view').innerHTML=heading('Admissions','Students','Review applications, inspect profiles and update admission status.')+'<div class="panel"><div class="toolbar"><input id="search" aria-label="Search students by name, ID or number" placeholder="Search name, ID or number" value="'+escape(q)+'"><select id="filter" aria-label="Filter by admission status" style="width:auto">'+['','pending','approved','rejected','link-pending','due','correction'].map(s=>'<option value="'+s+'" '+(s===status?'selected':'')+'>'+(s==='link-pending'?'Link pending':s==='due'?'Balance due':s==='correction'?'Correction needed':s?s[0].toUpperCase()+s.slice(1):'All statuses')+'</option>').join('')+'</select><select id="batchFilter" aria-label="Filter by session">'+['','Afternoon','Night','Both','Either'].map(b=>'<option value="'+b+'" '+(b===batchFilter?'selected':'')+'>'+(b||'All sessions')+'</option>').join('')+'</select><button class="btn secondary" id="applyFilter">Search</button><div class="segmented"><button id="tableMode" class="'+(!gridMode?'on':'')+'">☷ List</button><button id="gridMode" class="'+(gridMode?'on':'')+'">▦ Grid</button></div><select id="exportFormat" aria-label="Export format"><option value="csv">Google Sheets / CSV</option><option value="excel">Excel (.xlsx)</option><option value="word">Word (.docx)</option><option value="pdf">PDF / Print</option></select><button class="btn" id="export">Export ↓</button></div>'+(gridMode?cards(students):table(students))+'<div class="toolbar"><button class="btn secondary" id="prev" '+(page<=1?'disabled':'')+'>Previous</button><span class="muted">Page '+page+' · '+total+' records</span><button class="btn secondary" id="next" '+(page*50>=total?'disabled':'')+'>Next</button></div></div>';bindRows(students);$('#tableMode').onclick=()=>{gridMode=false;void load()};$('#gridMode').onclick=()=>{gridMode=true;void load()};$('#applyFilter').onclick=()=>{q=$<HTMLInputElement>('#search').value;status=$<HTMLSelectElement>('#filter').value;batchFilter=$<HTMLSelectElement>('#batchFilter').value;page=1;void load()};$('#search').onkeydown=e=>{if(e.key==='Enter')$('#applyFilter').click()};$('#batchFilter').onchange=$('#filter').onchange=()=>$('#applyFilter').click();$('#prev').onclick=()=>{page--;void load()};$('#next').onclick=()=>{page++;void load()};$('#export').onclick=()=>reviewExport(rev);
+}
+
+function exportRow(s:Student,detailed:boolean){
+ if(!detailed)return {Student:s.student,ID:ref(s),Batch:s.batch,Status:s.status};
+ return {
+  Student:s.student,ID:ref(s),Age:s.age,Guardian:s.guardian,Mobile:s.mobile,Email:s.email,
+  City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Status:s.status,
+  PaymentStatus:paymentState(s),Applied:s.createdAt,Fee:s.fee,Discount:s.discount||0,
+  Received:received(s),Balance:s.fee===undefined?'Not set':due(s),Consent:s.consent,
+  GuardianConsent:s.guardianConsent,PrivacyVersion:s.privacyVersion||'Previous version'
+ };
+}
+
+function reviewExport(rev:number){
+ if(!total||!students.length){notify('No students to export.',true);return}
+ const filters={q,status,batch:batchFilter};
+ const count=total;
+ const format=$<HTMLSelectElement>('#exportFormat');
+ const formatCode=format.value;
+ const scope=[batchFilter||'All sessions',status||'All statuses',q?'Search “'+q+'”':''].filter(Boolean).join(' · ');
+ const d=document.createElement('dialog');
+ d.className='export-review';d.setAttribute('aria-labelledby','exportTitle');
+ d.innerHTML='<form><div class="eyebrow">Review export</div><h2 id="exportTitle">'+count+' student'+(count===1?'':'s')+' · '+escape(format.selectedOptions[0].textContent)+'</h2>'+
+  '<p>'+escape(scope)+' · All matching pages</p>'+
+  '<label>Fields to include<select id="exportScope"><option value="roster">Class roster</option><option value="detailed">Detailed student records</option></select></label>'+
+  '<p class="field-summary" id="includedFields" aria-live="polite"></p>'+
+  '<label>Purpose of export<input required id="exportPurpose" maxlength="160" autocomplete="off" placeholder="For example, attendance for the night class"></label>'+
+  '<small>Use a general purpose without student names or contact details. The export request will be logged. Keep the file private.</small>'+
+  '<p class="message" role="alert"></p><div class="confirm-actions"><button type="button" class="btn secondary">Cancel</button><button class="btn" type="submit">Confirm export</button></div></form>';
+ document.body.append(d);
+ const form=d.querySelector('form')!;
+ const selection=d.querySelector<HTMLSelectElement>('#exportScope')!;
+ const purpose=d.querySelector<HTMLInputElement>('#exportPurpose')!;
+ const submit=d.querySelector<HTMLButtonElement>('button[type=submit]')!;
+ const message=d.querySelector<HTMLElement>('.message')!;
+ const update=()=>{
+  const fields=Object.keys(exportRow(students[0],selection.value==='detailed'));
+  d.querySelector('#includedFields')!.textContent=fields.map(k=>k.replace(/([a-z])([A-Z])/g,'$1 $2')).join(', ');
+ };
+ selection.onchange=update;update();
+ d.querySelector('button')!.onclick=()=>d.close();
+ d.onclose=()=>d.remove();
+ purpose.oninput=()=>purpose.setCustomValidity('');
+ d.showModal();
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submit.disabled)return;
+  const reason=purpose.value.trim();
+  if(!reason){purpose.setCustomValidity('Enter the purpose of this export.');purpose.reportValidity();return}
+  const detailed=selection.value==='detailed';
+  submit.disabled=selection.disabled=purpose.disabled=true;
+  submit.textContent='Preparing…';message.textContent='';
+  const active=()=>d.open&&loadRevision===rev;
+  try{
+   const all:Student[]=[];
+   for(let i=1;all.length<count;i++){
+    const r=await api<{items:Student[];total:number}>('admin/students?'+new URLSearchParams({...filters,page:String(i)}));
+    if(!active())return;
+    if(r.total!==count||!r.items.length)throw Error('The list changed. Refresh and review the records again.');
+    all.push(...r.items);
+   }
+   if(all.length!==count||new Set(all.map(s=>s._id)).size!==count)throw Error('The list changed. Refresh and review the records again.');
+   const {exportRows}=await import('./exports');
+   if(!active())return;
+   await api('admin/export-log','POST',{purpose:reason,count,detailed,format:formatCode});
+   if(!active())return;
+   const rows=all.map(student=>exportRow(student,detailed));
+   if(formatCode==='pdf')d.close();
+   await exportRows(formatCode,rows);
+   if(d.open)d.close();
+   notify('Export prepared.');
+  }catch(error){
+   if(active())message.textContent=(error as Error).message;
+   else if(loadRevision===rev)notify((error as Error).message,true);
+  }finally{
+   submit.disabled=selection.disabled=purpose.disabled=false;
+   submit.textContent='Confirm export';
+  }
+ };
+}
 function renderRevenueChart(records:{_id:string;amount:number}[],range=6){
  const now=new Date(Date.now()+19800000),months=Array.from({length:range},(_,i)=>{const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-range+1+i,1));return {label:d.toLocaleDateString('en-IN',{month:'short',timeZone:'UTC'}),full:d.toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}),amount:Math.max(0,records.find(m=>m._id===d.toISOString().slice(0,7))?.amount||0)}});
  const max=Math.max(0,...months.map(m=>m.amount)),rawStep=Math.max(1,max/4),power=10**Math.floor(Math.log10(rawStep)),step=( [1,2,2.5,5,10].find(n=>n*power>=rawStep)??10 )*power,top=step*4;
@@ -100,39 +354,116 @@ function renderRevenueChart(records:{_id:string;amount:number}[],range=6){
  document.querySelectorAll<HTMLButtonElement>('.rev-point').forEach(b=>{const f=()=>select(Number(b.dataset.month));b.onclick=f;b.onfocus=f;b.onmouseenter=f;});
  document.querySelectorAll<HTMLButtonElement>('[data-period]').forEach(b=>b.onclick=()=>{const n=Number(b.dataset.period);if(n===6||n===12)renderRevenueChart(records,n)});
 }
+function openPaymentSearch(){
+ const dialog=document.createElement('dialog');
+ dialog.className='payment-search';
+ dialog.innerHTML='<button class="close" aria-label="Close">×</button><div class="eyebrow">Payments</div><h2>Add payment</h2><label>Find a student<input type="search" placeholder="Name, application ID or phone" autocomplete="off"></label><div class="matches" aria-live="polite"></div>';
+ const input=dialog.querySelector('input')!,matches=dialog.querySelector<HTMLElement>('.matches')!;
+ let revision=0,timer=0;
+ async function search(){
+  const id=++revision;
+  matches.textContent='Finding students…';
+  try{
+   const result=await api<{items:Student[]}>('admin/students?'+new URLSearchParams({q:input.value.trim(),page:'1'}));
+   if(id!==revision||!dialog.isConnected)return;
+   matches.replaceChildren();
+   if(!result.items.length)matches.textContent='No students found. Check the name or application ID.';
+   for(const student of result.items){
+    const button=document.createElement('button');
+    button.innerHTML='<b>'+escape(student.student)+'</b><span>'+escape(ref(student))+' · '+escape(student.batch)+' · •••• '+escape(student.mobile.slice(-4))+'</span><strong>'+(student.fee===undefined?'Fee pending':money(due(student))+' due')+'</strong>';
+    button.onclick=()=>{dialog.close();void financeProfile(student)};
+    matches.append(button);
+   }
+  }catch(e){if(id===revision)matches.textContent=(e as Error).message}
+ }
+ input.oninput=()=>{revision++;clearTimeout(timer);timer=window.setTimeout(search,230)};
+ dialog.querySelector('button')!.onclick=()=>dialog.close();
+ dialog.onclose=()=>{clearTimeout(timer);dialog.remove()};
+ document.body.append(dialog);dialog.showModal();input.focus();void search();
+}
+type HistoryItem={_id:string;student:string;batch?:string;receipt:{id:string;amount:number;date:string;reference:string;voided?:boolean;voidReason?:string}};
+let historyDate='',historyBatch='';
+function historyEndpoint(date:string,batch:string){
+ const filter=new URLSearchParams();
+ if(date)filter.set('date',date);
+ if(batch)filter.set('batch',batch);
+ return 'admin/payments'+(filter.toString()?'?'+filter:'');
+}
+function historyRows(items:HistoryItem[]){
+ if(!items.length)return '<p class="empty">'+(historyDate||historyBatch?'No payments match these filters.':'No receipts recorded yet. Open a student profile to record payment.')+'</p>';
+ return '<div class="table-scroll"><table><thead><tr><th>Student</th><th>Batch</th><th>Date</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead><tbody>'+
+  items.map(r=>'<tr><td>'+escape(r.student)+'</td><td>'+escape(r.batch||'—')+'</td><td>'+escape(r.receipt.date)+'</td><td>'+money(r.receipt.amount)+'</td><td>'+escape(r.receipt.reference||'—')+'</td><td>'+(r.receipt.voided?'Voided'+(r.receipt.voidReason?' · '+escape(r.receipt.voidReason):''):'Received')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function paymentHistory(rev:number,items:HistoryItem[]){
+ const wrapper=$('#history');
+ wrapper.innerHTML='<form class="history-filter"><label>Payment date<input type="date" id="historyDate" value="'+escape(historyDate)+'"></label>'+
+ '<label>Batch<select id="historyBatch">'+['','Afternoon','Night','Both','Either'].map(b=>'<option value="'+b+'" '+(historyBatch===b?'selected':'')+'>'+(b||'All sessions')+'</option>').join('')+'</select></label>'+
+ '<button class="btn secondary" type="submit">Filter history</button><button class="under" type="button">Clear</button></form>'+
+ '<p class="muted">Latest 100 matching entries. Dashboard totals and charts include all dates and sessions.</p><div id="historyRows" aria-live="polite">'+historyRows(items)+'</div>';
+ const form=wrapper.querySelector('form')!;
+ const date=$<HTMLInputElement>('#historyDate'),batch=$<HTMLSelectElement>('#historyBatch');
+ const rows=$('#historyRows');
+ let revision=0;
+ async function apply(){
+  const token=++revision,day=date.value,session=batch.value;
+  rows.textContent='Loading payments…';
+  try{
+   const r=await api<{recent:HistoryItem[]}>(historyEndpoint(day,session));
+   if(rev!==loadRevision||token!==revision)return;
+   historyDate=day;historyBatch=session;
+   rows.innerHTML=historyRows(r.recent);
+  }catch(error){if(token===revision)rows.textContent=(error as Error).message}
+ }
+ form.onsubmit=e=>{e.preventDefault();void apply()};
+ form.querySelector<HTMLButtonElement>('button[type=button]')!.onclick=()=>{date.value='';batch.value='';void apply()};
+}
 async function payments(rev:number){
- const s=await api<{received:number;discount:number;outstanding:number;months:{_id:string;amount:number}[];states?:{_id:string;count:number}[];recent:{_id:string;student:string;receipt:{id:string;amount:number;date:string;reference:string;voided?:boolean}}[]}>('admin/payments');if(rev!==loadRevision)return;
+ const s=await api<{received:number;discount:number;outstanding:number;months:{_id:string;amount:number}[];states?:{_id:string;count:number}[];recent:HistoryItem[]}>(historyEndpoint(historyDate,historyBatch));if(rev!==loadRevision)return;
  const states=['Pending','Partial','Paid','Finalized'].map(label=>({label,count:s.states?.find(x=>x._id===label)?.count||0})),totalStates=states.reduce((sum,x)=>sum+x.count,0);const stateChart='<div class="panel"><h2>Payment status</h2><p>'+totalStates+' student applications</p><div class="payment-chart">'+states.map(x=>'<div class="payment-chart-row"><span>'+x.label+'</span><div class="payment-chart-track"><div class="'+x.label.toLowerCase()+'" style="width:'+(totalStates?100*x.count/totalStates:0)+'%"></div></div><strong>'+x.count+'</strong></div>').join('')+'</div></div>';
- $('#view').innerHTML=heading('Finance','Payments & earnings','Track verified payments, discounts and remaining fee balances.')+'<div class="stats finance-stats">'+[['Total received',s.received],['Approved balance due',s.outstanding],['Discounts granted',s.discount]].map(([label,value])=>'<div class="card"><div class="stat-label">'+label+'</div><div class="stat-value">'+money(Number(value))+'</div></div>').join('')+'</div><section class="panel rev-panel" id="revenuePanel"></section>'+stateChart+'<div class="panel"><div class="top"><h2>Payment history</h2><button class="btn" id="goStudents">Record payment ↗</button></div><div class="table-scroll"><table><thead><tr><th>Student</th><th>Date</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead><tbody>'+s.recent.map(r=>'<tr><td>'+escape(r.student)+'</td><td>'+escape(r.receipt.date)+'</td><td>'+money(r.receipt.amount)+'</td><td>'+escape(r.receipt.reference||'—')+'</td><td>'+ (r.receipt.voided?'Voided':'Received')+'</td></tr>').join('')+'</tbody></table></div>'+(!s.recent.length?'<p>No receipts recorded yet. Open a student profile to record payment.</p>':'')+'</div>';renderRevenueChart(s.months);$('#goStudents').onclick=()=>void navigate('Students');
+ $('#view').innerHTML=heading('Finance','Payments & earnings','Record fees received on WhatsApp and check remaining balances.')+'<div class="stats finance-stats">'+[['Total received',s.received],['Approved balance due',s.outstanding],['Discounts granted',s.discount]].map(([label,value])=>'<div class="card"><div class="stat-label">'+label+'</div><div class="stat-value">'+money(Number(value))+'</div></div>').join('')+'</div><section class="panel rev-panel" id="revenuePanel"></section>'+stateChart+'<div class="panel"><div class="top"><h2>Payment history</h2><div class="payment-actions"><button class="btn secondary" id="goStudents">Students</button><button class="btn" id="quickPayment">+ Add payment</button></div></div><div id="history"></div></div>';paymentHistory(rev,s.recent);renderRevenueChart(s.months);$('#goStudents').onclick=()=>void navigate('Students');$('#quickPayment').onclick=openPaymentSearch;
 }
 async function editor(rev:number){
  let site=await api<SiteSettings>('admin/settings');if(rev!==loadRevision)return;site.copy=site.copy||{};
  const general=[['headline','Home','Homepage headline'],['description','Home','Introduction'],['announcement','Home','Announcement'],['teacherBio','About','Short teacher bio'],['startDate','Schedule','Start date label'],['singleFee','Fees','One-session total fee (₹)'],['fee','Fees','Both-session total fee (₹)'],['contact','Social','WhatsApp contact']];
  const groups=['Home','About','Schedule','Curriculum','Fees','Admissions','FAQ','Social'];const anchor:Record<string,string>={Home:'#top',About:'about',Schedule:'#zoom',Curriculum:'#topics',Fees:'#fees',Admissions:'#admission',FAQ:'#faq',Social:'#social'};
- let group='Home';let initial:Record<string,string>={};const all=[...general,...editableSections];let publishing=false;let publishedSignature=settingsSignature(site);
- $('#view').innerHTML=heading('Content studio','Website editor','Edit sections and preview changes before publishing.')+'<div class="studio-top"><button class="btn" id="publish">Save &amp; publish</button><a class="btn secondary" href="/" target="_blank" rel="noopener">Open live site ↗</a><span class="editor-state" id="editState" role="status" aria-live="polite">Live content · no unsaved changes</span></div><div class="editor-layout"><div class="panel edit-panel"><div class="section-tabs">'+groups.map(g=>'<button data-group="'+g+'">'+g+'</button>').join('')+'</div><div id="fields"></div><button class="btn publish-section" id="publishSection">Save &amp; publish changes</button><div class="hero-editor"><h3>Homepage image</h3><img id="heroThumb" alt="Current homepage image" src="/cover-480.webp"><label>Choose new photo<input type="file" id="heroPhoto" accept="image/jpeg,image/png,image/webp"></label><div class="toolbar"><button class="btn" id="saveHero">Publish photo</button><button class="btn secondary" id="resetHero">Restore</button></div></div></div><div class="preview-panel"><div class="preview-toolbar"><strong>Live preview</strong><span id="previewState">Preview · live content</span><button class="under" id="mobilePreview">Mobile</button></div><iframe id="sitePreview" title="Website preview" src="/?editorPreview=1"></iframe></div></div>';
+ let group='Home',editLang='en';let initial:Record<string,string>={};const baseFields=[...general,...editableSections];
+ const translated=baseFields.filter(([k])=>!['singleFee','fee','contact'].includes(k));
+ const all=[...baseFields,...['hi','ur'].flatMap(lang=>translated.map(([key,group,label])=>[lang+'.'+key,group,(lang==='hi'?'Hindi':'Urdu')+' · '+label]))];let publishing=false;let publishedSignature=settingsSignature(site);
+ $('#view').innerHTML=heading('Content studio','Website editor','Edit sections and preview changes before publishing.')+'<div class="studio-top"><button class="btn" id="publish">Save &amp; publish</button><a class="btn secondary" href="/" target="_blank" rel="noopener">Open live site ↗</a><span class="editor-state" id="editState" role="status" aria-live="polite">Live content · no unsaved changes</span></div><div class="editor-layout"><div class="panel edit-panel"><div class="section-tabs">'+groups.map(g=>'<button data-group="'+g+'">'+g+'</button>').join('')+'</div><label>Content language<select id="editLang"><option value="en">English</option><option value="hi">हिन्दी</option><option value="ur">اردو</option></select></label><div id="fields"></div><button class="btn publish-section" id="publishSection">Save &amp; publish changes</button><div class="hero-editor"><h3>Homepage image</h3><img id="heroThumb" alt="Current homepage image" src="/cover-480.webp"><label>Choose new photo<input type="file" id="heroPhoto" accept="image/jpeg,image/png,image/webp"></label><div class="toolbar"><button class="btn" id="saveHero">Publish photo</button><button class="btn secondary" id="resetHero">Restore</button></div></div></div><div class="preview-panel"><div class="preview-toolbar"><strong>Live preview</strong><span id="previewState">Preview · live content</span><button class="under" id="mobilePreview">Mobile</button></div><iframe id="sitePreview" title="Website preview" ></iframe></div></div>';
  const iframe=$<HTMLIFrameElement>('#sitePreview');
  let previewReady=false;
  const status=(text:string,kind='')=>{const n=$('#editState');if(n){n.textContent=text;n.className='editor-state '+kind}const p=$('#previewState');if(p)p.textContent=kind==='dirty'?'Preview · unsaved changes':kind==='error'?'Preview · check publication':'Preview · '+(kind==='success'?'published':'live content')};
  const signal=(type:'settings'|'image')=>{const data={type,at:Date.now()};try{const channel=new BroadcastChannel('almisbah-public-update');channel.postMessage(data);channel.close()}catch{}try{localStorage.setItem('almisbah-public-update',JSON.stringify(data))}catch{}};
+ editorDirty=()=>{if(rev!==loadRevision)return false;try{return settingsSignature(site)!==publishedSignature}catch{return true}};
+ window.onbeforeunload=()=>editorDirty()?'Unsaved changes':undefined;
  const changed=()=>{let dirty=true;try{dirty=settingsSignature(site)!==publishedSignature}catch{}status(dirty?'Unsaved changes · publish to make live':'Live content · no unsaved changes',dirty?'dirty':'')};
- const busy=(value:boolean)=>{publishing=value;document.querySelectorAll<HTMLButtonElement|HTMLInputElement|HTMLTextAreaElement>('#publish,#publishSection,#fields input,#fields textarea,#fields button,[data-group]').forEach(n=>n.disabled=value);const b=$('#publish');if(b){b.textContent=value?'Publishing…':'Save & publish';b.classList.toggle('is-loading',value)}const section=$('#publishSection');if(section){section.textContent=value?'Publishing…':'Save & publish changes';section.classList.toggle('is-loading',value)}};
+ const busy=(value:boolean)=>{publishing=value;document.querySelectorAll<HTMLButtonElement|HTMLInputElement|HTMLTextAreaElement>('#publish,#publishSection,#fields input,#fields select,#fields textarea,#fields button,[data-group]').forEach(n=>n.disabled=value);const b=$('#publish');language.disabled=value;if(b){b.textContent=value?'Publishing…':'Save & publish';b.classList.toggle('is-loading',value)}const section=$('#publishSection');if(section){section.textContent=value?'Publishing…':'Save & publish changes';section.classList.toggle('is-loading',value)}};
  const previewFee=()=>{const fee=$('#previewFee');if(!fee)return;try{normalizeFeeInput(site.singleFee);normalizeFeeInput(site.fee);fee.textContent=money(feeAt(site,new Date(),'Afternoon'))+' / '+money(feeAt(site));}catch{fee.textContent='Enter a valid fee'}};
 
  const push=(move=false)=>{if(previewReady)iframe.contentWindow?.postMessage({type:'almisbah-editor',settings:site,anchor:move?anchor[group]:undefined},location.origin)};
  const draw=()=>{document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b=>b.classList.toggle('on',b.dataset.group===group));
- $('#fields').innerHTML='<h2>'+group+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Current plan prices</span><strong id="previewFee">'+money(feeAt(site,new Date(),'Afternoon'))+' / '+money(feeAt(site))+'</strong><small>One session / both sessions · changes affect future admissions only. Save &amp; publish below to update the public site.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(f=>f[1]===group).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'Default: '+money(feeAt({fee:'',singleFee:''},new Date(),key==='fee'?'Both':'Afternoon')):initial[key]||'Leave blank for original content';const control=feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset restores the default offer.</small>':'<textarea id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
+ $('#fields').innerHTML='<h2>'+group+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Current plan prices</span><strong id="previewFee">'+money(feeAt(site,new Date(),'Afternoon'))+' / '+money(feeAt(site))+'</strong><small>One session / both sessions · changes affect future admissions only. Save &amp; publish below to update the public site.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(([key,section])=>section===group&&(['fee','singleFee','contact'].includes(key)||(editLang==='en'?!key.includes('.'):key.startsWith(editLang+'.')))).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'Default: '+money(feeAt({fee:'',singleFee:''},new Date(),key==='fee'?'Both':'Afternoon')):initial[key]||'Leave blank for original content';const control=feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset restores the default offer.</small>':'<textarea id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
  const toggle=$<HTMLInputElement>('#admissionOpen');if(toggle)toggle.onchange=()=>{site.admissionOpen=toggle.checked;changed();push()};
  document.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-key]').forEach(n=>n.oninput=()=>{const key=n.dataset.key!;if(general.some(g=>g[0]===key))(site as unknown as Record<string,unknown>)[key]=n.value;else site.copy[key]=n.value;changed();previewFee();push()});
- document.querySelectorAll<HTMLButtonElement>('[data-reset]').forEach(b=>b.onclick=()=>{const n=$<HTMLInputElement|HTMLTextAreaElement>('#edit-'+b.dataset.reset);n.value='';n.dispatchEvent(new Event('input'))});};
+ document.querySelectorAll<HTMLButtonElement>('[data-reset]').forEach(b=>b.onclick=()=>{const n=document.getElementById('edit-'+b.dataset.reset) as HTMLInputElement|HTMLTextAreaElement;n.value='';n.dispatchEvent(new Event('input'))});
+ courseControls($('#fields'),group,site,()=>{changed();previewFee();push()});
+ };
  document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group!;draw();push(true)});
+ const language=$<HTMLSelectElement>('#editLang');
+ language.onchange=()=>{
+  editLang=language.value;
+  previewReady=false;
+  iframe.src='/?editorPreview=1&lang='+editLang;
+  draw();
+ };
+ iframe.src='/?editorPreview=1&lang=en';
  iframe.onload=()=>{if(!iframe.isConnected||rev!==loadRevision)return;previewReady=true;try{const d=iframe.contentDocument;for(const [key,,,selector] of editableSections){const n=d?.querySelector(selector);if(n)initial[key]=n.textContent||''}const selectors:Record<string,string>={headline:'.hero h1',description:'.hero .lead',startDate:'#zoom b'};for(const [key,selector] of Object.entries(selectors))initial[key]=d?.querySelector(selector)?.textContent||''}catch{}draw();if(publishing)busy(true);push(true)};
  $('#mobilePreview').onclick=()=>{iframe.classList.toggle('mobile');$('#mobilePreview').textContent=iframe.classList.contains('mobile')?'Desktop':'Mobile'};
  const publish=async()=>{
   if(publishing)return;let snapshot:SiteSettings;try{snapshot=validatedSettings(site)}catch(e){status((e as Error).message,'error');return}
   const expected=settingsSignature(snapshot);busy(true);status('Saving to database…','dirty');let databaseSaved=false;
   try{
-   const saved=await api<SiteSettings>('admin/settings','PUT',snapshot);if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
+   const saved=await api<SiteSettings>('admin/settings','PUT',{...snapshot,expectedRevision:site.revision});if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
    databaseSaved=true;
    const live=await api<SiteSettings&{ready:boolean}>('settings?v='+Date.now());if(!live.ready||settingsSignature(live)!==expected)throw Error('Saved, but the public site has not confirmed the update yet. Retry verification.');
    signal('settings');if(rev!==loadRevision)return;site=saved;publishedSignature=expected;draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
@@ -164,6 +495,15 @@ async function storage(rev:number){
  const photoCard='<section class="panel storage-card pg-storage"><div class="storage-head"><div class="storage-brand"><span class="db-icon pg-icon" aria-hidden="true">Pg</span><div><h2>Neon PostgreSQL</h2><p>Photos · website images · settings</p></div></div>'+pillStatus(branchUsage?.percent??null)+'</div><div class="storage-gauge-wrap">'+ring('PostgreSQL branch usage',branchUsage,'1 GB Free branch reference','postgres')+'</div><div class="storage-legend"><span><i class="pg"></i>All databases on current branch</span></div><h3 class="storage-subhead">Database breakdown</h3><div class="storage-metrics">'+metric('Current database',bytes(pg?.databaseBytes),'Connected database only')+metric('Student photo table',bytes(pg?.photoTableBytes),'Table + indexes + TOAST')+metric('Photo indexes',bytes(pg?.photoIndexBytes),'Included in photo table')+metric('Website media table',bytes(pg?.websiteTableBytes))+metric('Site settings table',bytes(pg?.settingsTableBytes))+metric('Website image payload',bytes(pg?.siteImageBytes),pg?.siteImageCount==null?'Image count unavailable':count(pg.siteImageCount)+' image(s)')+'</div><p class="storage-note">Branch size includes all its databases, not project-wide billing or historical branch data. The 1 GB reference is the published Free-plan branch limit; confirm your actual plan in Neon.</p><a class="storage-console" href="https://console.neon.tech/" target="_blank" rel="noopener noreferrer">Open Neon console ↗</a></section>';
  const filesCard='<section class="panel storage-card postgres-files"><div class="storage-head"><div><h2>Student photo storage</h2><p>JPEG profile photos stored privately in PostgreSQL</p></div>'+pillStatus(photoUsage?.percent??null)+'</div>'+(p&&photoUsage?'<div class="photo-allowance"><div><strong>'+formatBytes(p.bytes)+'</strong><span> / 800 MB app allowance</span></div><strong>'+formatPercent(photoUsage.percent)+'</strong></div><div class="photo-progress" role="progressbar" aria-label="Photo allowance used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+photoUsage.barPercent.toFixed(2)+'"><i style="width:'+photoUsage.barPercent+'%"></i></div><div class="storage-metrics file-metrics">'+metric('Stored photos',count(p.count))+metric('Average file',p.count?bytes(p.bytes/p.count):'0 B')+metric('Largest file',bytes(p.largestBytes))+metric('Remaining allowance',bytes(photoUsage.remaining))+'</div><p class="storage-note">Each upload is compressed to a maximum of 120 KB. This application allowance is separate from available Neon storage; database overhead and other data also consume Neon capacity.</p>':'<div class="storage-unavailable">Photo storage statistics could not be read. Retry or check the PostgreSQL connection.</div>')+'</section>';
  $('#view').innerHTML=heading('Database','Storage overview','Live capacity, database allocation and file usage.')+'<div class="storage-toolbar"><span class="muted">Last checked: '+escape(new Date(s.checkedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}))+' IST</span><button class="btn secondary" id="refreshStorage">Refresh usage ↻</button></div><div class="storage-grid">'+mongoCard+photoCard+'</div>'+filesCard;
+ const cleanup=document.createElement('section');
+ cleanup.className='daily-plan cleanup-plan';
+ const cleanupStatus=s.cleanupPending==null?'Cleanup count unavailable':s.cleanupPending+' pending';
+ const last=s.lastCleanupAt?new Date(s.lastCleanupAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'No cleanup recorded';
+ cleanup.innerHTML='<div><span>Student photo cleanup</span><strong>'+escape(cleanupStatus)+'</strong><small>Last cleanup · '+escape(last)+'</small></div>';
+ if(s.cleanupPending){
+  const retry=document.createElement('button');retry.className='btn';retry.textContent='Retry photo cleanup';retry.onclick=()=>void load();cleanup.append(retry);
+ }
+ $('.storage-toolbar').after(cleanup);
  $('#refreshStorage').onclick=()=>void load();
 }
 async function load(){const rev=++loadRevision;try{$('#view').innerHTML=loader('Loading '+selected.toLowerCase()+'…');$('#message').textContent='';if(selected==='Overview')await overview(rev);else if(selected==='Students')await list(rev);else if(selected==='Payments')await payments(rev);else if(selected==='Website editor')await editor(rev);else await storage(rev)}catch(e){if(rev!==loadRevision)return;$('#view').innerHTML='<div class="panel"><h2>Unable to load data</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retry">Retry</button></div>';$('#retry').onclick=()=>void load()}}

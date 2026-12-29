@@ -35,3 +35,22 @@
  html{scroll-behavior:auto}
  *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}
 }
+
+.review-application{padding:30px;width:min(92vw,470px);border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--ink)}
+.review-application h2{font-size:28px;margin:0 0 15px}
+.review-application p{margin:5px 0}
+.review-application strong,.review-application a{display:block;margin:14px 0}
+.review-application a{color:var(--accent);text-decoration:underline}
+.review-application .btn{margin-inline-start:22px}
+.page-heading+.admission{padding-block:34px}
+.page-heading+.admission .center h2,.page-heading+.admission .tag{display:none}
+.admission .paper{border-radius:18px;box-shadow:0 12px 36px #18312508}
+#apply input:not([type=checkbox]),#apply select{border:1px solid var(--line);border-radius:9px;background:var(--bg);min-height:48px;font-size:16px}
+
+.review-application small{display:block;margin:9px 0;line-height:1.5}
+
+#apply[hidden],#availability[hidden]{display:none!important}
+[data-fee-plan]:disabled{opacity:.58;cursor:not-allowed}
+#availability{padding:20px;text-align:center}
+
+.quote-change{display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow-wrap:anywhere}.quote-change>*{padding:10px;border:1px solid var(--line);border-radius:10px}

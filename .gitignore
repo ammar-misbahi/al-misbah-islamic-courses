@@ -83,3 +83,20 @@ blob-report/
 *~
 Thumbs.db
 Desktop.ini
+
+# Local QA and diagnostics only. Never include in publicFiles.
+**/__tests__/
+**/__snapshots__/
+**/tests/
+**/test/
+**/e2e/
+**/fixtures/
+*.test.*
+*.spec.*
+*-test.*
+*.trace
+*.webm
+screenshots/
+playwright/
+.local-qa/
+target/

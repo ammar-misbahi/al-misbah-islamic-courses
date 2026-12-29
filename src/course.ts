@@ -1,0 +1,39 @@
+export type Course={
+ mode?:'open'|'enquiry'|'full'|'closed';
+ Afternoon?:'open'|'full'|'closed';Night?:'open'|'full'|'closed';
+ afternoonTime?:string;nightTime?:string;afternoonLimit?:string;nightLimit?:string;
+ regularSingle?:string;regularBoth?:string;offerStart?:string;offerEnd?:string;
+};
+export function validateCourse(input:unknown):Course{
+ if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Check the course settings.');
+ const out:Record<string,string>={};
+ for(const [key,value] of Object.entries(input)){
+  if(value==='')continue;
+  if(typeof value!=='string')throw Error('Check '+key);
+  if(key==='mode'||key==='Afternoon'||key==='Night'){
+   if(!['open','closed','full',...(key==='mode'?['enquiry']:[])].includes(value))throw Error('Check availability.');
+  }else if(['afternoonLimit','nightLimit','regularSingle','regularBoth'].includes(key)){
+   if(!/^[1-9]\d{0,6}$/.test(value))throw Error('Use a positive whole number for '+key);
+  }else if(key==='offerStart'||key==='offerEnd'){
+   if(!/^\d{4}-\d\d-\d\d$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw Error('Check offer dates.');
+  }else if(key==='afternoonTime'||key==='nightTime'){
+   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw Error('Check class time.');
+  }else throw Error('Unknown course setting');
+  out[key]=value;
+ }
+ if(out.offerStart&&(!out.offerEnd||out.offerEnd<out.offerStart))throw Error('Choose an offer end date on or after its start.');
+ return out;
+}
+export const slots=['Afternoon','Night'] as const;
+export function schedule(c?:Course){
+ return [c?.afternoonTime,c?.nightTime].filter(Boolean).join(' / ')+(c?.afternoonTime||c?.nightTime?' IST':'');
+}
+export function available(c:Course|undefined,batch:string){
+ const a=c?.Afternoon||'open',n=c?.Night||'open';
+ const first=a==='open'&&!!c?.afternoonTime,second=n==='open'&&!!c?.nightTime;
+ return (!c?.mode||c.mode==='open')&&(batch==='Afternoon'?first:batch==='Night'?second:batch==='Either'?first||second:batch==='Both'&&first&&second);
+}
+export function offerActive(c:Course|undefined,now:Date){
+ const day=new Date(now.getTime()+19800000).toISOString().slice(0,10);
+ return (!c?.offerStart||day>=c.offerStart)&&day<=(c?.offerEnd||'2027-01-31');
+}

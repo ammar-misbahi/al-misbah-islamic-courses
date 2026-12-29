@@ -1,8 +1,9 @@
+import {validateCourse,offerActive,type Course} from './course';
 export const PHOTO_LIMIT=120_000;
 export const MAX_STORAGE=800_000_000;
 export const statuses=['pending','approved','rejected'] as const;
 export type Status=typeof statuses[number];
-export type SiteSettings={admissionOpen:boolean;announcement:string;headline:string;description:string;teacherBio:string;startDate:string;fee:string;singleFee:string;contact:string;copy:Record<string,string>};
+export type SiteSettings={course?:Course;revision?:string;admissionOpen:boolean;announcement:string;headline:string;description:string;teacherBio:string;startDate:string;fee:string;singleFee:string;contact:string;copy:Record<string,string>};
 export const defaults:SiteSettings={admissionOpen:true,announcement:'',headline:'',description:'',teacherBio:'',startDate:'',fee:'',singleFee:'',contact:'',copy:{}};
 export const idPattern=/^[a-f0-9-]{36}$/i;
 export const normalizePhone=(s:string)=>s.replace(/[ ()-]/g,'');
@@ -17,6 +18,10 @@ export function validatedSettings(input:Record<string,unknown>):SiteSettings{
  const out={...defaults};
  if(typeof input.admissionOpen!=='boolean')throw Error('Invalid admission setting');
  out.admissionOpen=input.admissionOpen;
+ if(input.course!==undefined){
+  const entries=Object.entries(validateCourse(input.course)).sort(([a],[b])=>a.localeCompare(b));
+  if(entries.length)out.course=Object.fromEntries(entries);
+ }
  for(const k of ['announcement','headline','description','teacherBio','startDate','fee','singleFee','contact'] as const){
   const v=input[k];if(typeof v!=='string'||v.length>1000)throw Error('Invalid '+k);
   out[k]=v.trim();
@@ -24,7 +29,7 @@ export function validatedSettings(input:Record<string,unknown>):SiteSettings{
  out.fee=normalizeFeeInput(out.fee);out.singleFee=normalizeFeeInput(out.singleFee);
  if(out.contact&&!validPhone(normalizePhone(out.contact)))throw Error('Use a WhatsApp phone number with country code');
  out.contact=normalizePhone(out.contact);
- const fields=new Set(editableSections.map(e=>e[0]));const copy=input.copy;out.copy={};if(copy&&typeof copy==='object'&&!Array.isArray(copy))for(const [key,value] of Object.entries(copy)){if(!fields.has(key)||typeof value!=='string'||value.length>4000)throw Error('Invalid website content');if(value.trim())out.copy[key]=value.trim()}
+ const fields=new Set(editableSections.map(e=>e[0]));const copy=input.copy;out.copy={};if(copy&&typeof copy==='object'&&!Array.isArray(copy))for(const [key,value] of Object.entries(copy)){if(!fields.has(key.replace(/^(hi|ur)\./,''))&&!/^(hi|ur)\.(headline|description|announcement|teacherBio|startDate)$/.test(key)||typeof value!=='string'||value.length>4000)throw Error('Invalid website content');if(value.trim())out.copy[key]=value.trim()}
  return out;
 }
 // JSONB can reorder keys; compare canonical normalized values, not object insertion order.
@@ -35,6 +40,11 @@ export function settingsSignature(value:Record<string,unknown>):string{
 export function csvCell(v:unknown){const s=String(v??'');return '"'+(/^[\s]*[=+\-@\t\r]/.test(s)?"'"+s:s).replaceAll('"','""')+'"'}
 
 export const editableSections=[
+ ['teachingLanguage','Schedule','Class language','[data-course-language]'],
+ ['sessionDetails','Schedule','Session details and duration','[data-session-details]'],
+ ['supportHours','Social','Support hours','[data-support-hours]'],
+ ['policies','FAQ','Refund and attendance terms','[data-course-policies]'],
+ ['closedReason','Admissions','Closed message (e.g. Batch full)','[data-closed-reason]'],
  ['heroTag','Home','Course label','.hero .tag'],['heroOffer','Home','Offer message','.hero .limit'],
  ['teacherName','About','Teacher name','.mentor b'],['teacherStudy','About','Qualifications','.mentor small:nth-of-type(1)'],['teacherExperience','About','Experience','.mentor small:nth-of-type(2)'],
  ['scheduleDate','Schedule','Date information','#zoom p:nth-of-type(1)'],['scheduleTime','Schedule','Class timings','#zoom p:nth-of-type(2)'],
@@ -50,11 +60,23 @@ export const editableSections=[
  ['socialTitle','Social','Social section heading','#social h2'],
  ...Array.from({length:6},(_,i)=>['bio'+i,'About','About journey chapter '+(i+1),'dialog.journey .chapter:nth-child('+(i+2)+')>div']),
 ] as string[][];
-export const feeAt=(s:Pick<SiteSettings,'fee'|'singleFee'>,date=new Date(),batch='Both')=>{const single=batch!=='Both';let override='';try{override=normalizeFeeInput(single?s.singleFee:s.fee)}catch{}return override?Number(override):date.getTime()<Date.parse('2027-02-01T00:00:00+05:30')?(single?699:999):(single?1499:2999)};
-export const regularPrice=(batch:string)=>batch==='Both'?2999:1499;
-export const savingsFor=(batch:string,fee:number)=>Math.max(0,regularPrice(batch)-fee);
-export const feeQuote=(s:Pick<SiteSettings,'fee'|'singleFee'>,date:Date,batch:string)=>{const fee=feeAt(s,date,batch),regular=regularPrice(batch),savings=savingsFor(batch,fee);return {fee,regular,savings,discountPercent:Math.round(100*savings/regular)}};
-export type Receipt={id:string;amount:number;date:string;reference:string;voided?:boolean};
+type Pricing=Pick<SiteSettings,'fee'|'singleFee'|'course'>;
+export const regularPrice=(batch:string,c?:Course)=>Number(batch==='Both'?c?.regularBoth||2999:c?.regularSingle||1499);
+export const feeAt=(s:Pricing,date=new Date(),batch='Both')=>{
+ const single=batch!=='Both',c=s.course,active=offerActive(c,date);
+ let override='';
+ try{override=normalizeFeeInput(single?s.singleFee:s.fee)}catch{}
+ const base=regularPrice(batch,c);
+ if(c?.offerEnd&&!active)return base;
+ if(override)return Number(override);
+ return active?Math.min(base,single?699:999):base;
+};
+export const savingsFor=(batch:string,fee:number,c?:Course)=>Math.max(0,regularPrice(batch,c)-fee);
+export const feeQuote=(s:Pricing,date:Date,batch:string)=>{
+ const fee=feeAt(s,date,batch),regular=regularPrice(batch,s.course),savings=savingsFor(batch,fee,s.course);
+ return {fee,regular,savings,discountPercent:Math.round(100*savings/regular)};
+};
+export type Receipt={id:string;amount:number;date:string;reference:string;voidReason?:string;voided?:boolean};
 export type Finance={fee?:number;discount?:number;receipts?:Receipt[];paymentFinalizedAt?:string|Date|null};
 export const received=(s:Finance)=>(s.receipts||[]).filter(r=>!r.voided).reduce((sum,r)=>sum+r.amount,0);
 export const due=(s:Finance)=>Math.max(0,(s.fee??0)-(s.discount??0)-received(s));
@@ -74,5 +96,10 @@ export type MongoStorageMetrics={dataBytes:number;indexBytes:number;allocatedByt
 // Documented Neon Free branch reference. Not the actual project's billing quota.
 export const NEON_FREE_REFERENCE_BYTES=1_000_000_000;
 export type PostgresStorageMetrics={branchBytes:number|null;databaseBytes:number|null;photoTableBytes:number|null;photoIndexBytes:number|null;websiteTableBytes:number|null;settingsTableBytes:number|null;siteImageBytes:number|null;siteImageCount:number|null};
-export type StorageMetrics={mongo:MongoStorageMetrics|null;studentRecords:number|null;photos:{bytes:number;count:number;largestBytes:number|null}|null;postgres:PostgresStorageMetrics;checkedAt:string};
+export type StorageMetrics={cleanupPending?:number;lastCleanupAt?:string|null;mongo:MongoStorageMetrics|null;studentRecords:number|null;photos:{bytes:number;count:number;largestBytes:number|null}|null;postgres:PostgresStorageMetrics;checkedAt:string};
 export function storageUsage(used:number,limit:number){const actual=Math.max(0,used);return {used:actual,remaining:Math.max(0,limit-actual),percent:100*actual/limit,barPercent:Math.min(100,100*actual/limit)}}
+
+export const scheduleQuote=(site:SiteSettings)=>JSON.stringify([
+ site.startDate,site.copy?.scheduleTime,site.course?.afternoonTime,site.course?.nightTime,
+ site.copy?.sessionDetails,site.copy?.teachingLanguage
+]);

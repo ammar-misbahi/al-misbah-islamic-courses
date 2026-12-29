@@ -1,3 +1,4 @@
+import {available,offerActive,schedule} from './course';
 import {editableSections,feeAt,type SiteSettings} from './shared';
 
 const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector);
@@ -5,7 +6,29 @@ const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySele
 const originals=new WeakMap<Element,{html:string;value:string}>();
 const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new WeakMap<HTMLElement,string>();
 
-export function applyPublicContent(c:SiteSettings){
+export function applyPublicContent(input:SiteSettings){
+ const lang=document.documentElement.lang;
+ const c={...input,copy:{...input.copy}};
+ if(lang==='hi'||lang==='ur'){
+  const prefix=lang+'.';
+  for(const [k,v] of Object.entries(c.copy)){
+   if(k.startsWith(prefix))c.copy[k.slice(prefix.length)]=v;
+  }
+  for(const k of ['headline','description','announcement','teacherBio','startDate'] as const){
+   c[k]=c.copy[prefix+k]||input[k];
+  }
+ }
+ for(const action of document.querySelectorAll<HTMLAnchorElement>('[data-apply]')){
+  action.dataset.label??=action.textContent||'';
+  action.dataset.target??=action.getAttribute('href')||'/admission/';
+  const choice=new URL(action.dataset.target,location.origin).searchParams.get('batch');
+  const open=c.admissionOpen&&(!choice||available(c.course,choice));
+  action.href=open?action.dataset.target:'/contact/';
+  const closed=lang==='ur'?'رابطہ کریں':lang==='hi'?'संपर्क करें':'Enquire';
+  if(!open||action.dataset.closed==='1')action.textContent=open?action.dataset.label:choice&&action.id!=='selectFeePlan'?action.dataset.label+' · '+closed:closed;
+  action.dataset.closed=open?'0':'1';
+ }
+
  function set(selector:string,value:string|undefined){
   const node=$(selector);
   if(!node)return;
@@ -38,6 +61,24 @@ export function applyPublicContent(c:SiteSettings){
  set('.hero h1',c.headline);
  set('.hero .lead',c.description);
  set('#zoom .tag + b',c.startDate);
+ set('[data-start]',c.startDate);
+ const note=$('#zoom p:nth-of-type(1)');
+ if(note)note.hidden=!!c.startDate&&!c.copy.scheduleDate;
+ const timing=schedule(c.course);
+ if(timing)set('#zoom p:nth-of-type(2)',timing+(c.copy.scheduleTime?' · '+c.copy.scheduleTime:''));
+ const closed=!c.admissionOpen;
+ const fallback=lang==='hi'?'दाख़िला बंद है':lang==='ur'?'داخلے بند ہیں':'Admissions closed';
+ const active=offerActive(c.course,new Date());
+ const dates=c.course?.offerEnd;
+ const label=lang==='hi'?'कोर्स फ़ीस':lang==='ur'?'کورس فیس':'Course fees';
+ const end=dates&&new Date(dates).toLocaleDateString(lang+'-IN',{dateStyle:'long',timeZone:'Asia/Kolkata'});
+ const promo=closed?(c.copy.closedReason||fallback):!active?label:c.copy.heroOffer||
+  (end?(lang==='hi'?'ऑफर समाप्ति · ':lang==='ur'?'رعایت کی آخری تاریخ · ':'Offer ends ')+end:'');
+ set('.hero .limit',promo);
+ set('#fees .split>div:first-child .tag',promo);
+ const offer=$('#selectFeePlan + small');
+ if(offer)offer.hidden=closed||!!promo||!active;
+
  set('dialog.journey #heading',c.copy?.teacherName);
  for(const button of document.querySelectorAll<HTMLElement>('.roadmap-open[data-topic]')){
   const index=button.dataset.topic;
@@ -46,7 +87,7 @@ export function applyPublicContent(c:SiteSettings){
   if(action&&title)button.setAttribute('aria-label',action+' — '+title);
  }
 
- if(!c.teacherBio)$('#admin-teacher-bio')?.remove();
+ if(!$('.mentor .bio')||!c.teacherBio)$('#admin-teacher-bio')?.remove();
  else{
   let bio=$('#admin-teacher-bio');
   if(!bio){
