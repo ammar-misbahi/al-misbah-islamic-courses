@@ -1,18 +1,27 @@
 import {build,transform} from 'esbuild';
 import {runInNewContext} from 'node:vm';
-import {appendFile,mkdir,readFile,writeFile,cp,readdir,rm} from 'node:fs/promises';
+import {appendFile,mkdir,readFile,writeFile,cp,rm} from 'node:fs/promises';
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist/admin',{recursive:true});
-const files=await readdir('.', {withFileTypes:true});
-for(const f of files)if(f.isFile()&&f.name!=='admission.css'&&/\.(webp|avif|jpg|jpeg|png|svg|ico|css|txt|xml)$/.test(f.name)&&!f.name.startsWith('.'))await cp(f.name,'dist/'+f.name);
+// Public assets only. Never publish an entire source directory or every
+// matching file extension. Git ignores do not restrict local deployments.
+const publicFiles=[
+ 'ads.txt','robots.txt','sitemap.xml','design.css','seo-pages.css',
+ 'al-misbah-admission-banner.jpg','al-misbah-ammar.jpg','al-misbah-quran.jpg',
+ 'al-misbah-favicon-dark.png','al-misbah-favicon-dark.svg','al-misbah-favicon.png',
+ 'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-480.webp','cover.avif',
+ 'dome-preview.webp','madinah.jpg','menstrual-products.webp','teacher.webp',
+ '0.webp','1.webp','2.webp','3.webp','4.webp','5.webp',
+ 'journey/campus.webp','journey/faith.webp','journey/milestone.webp',
+ 'journey/scholarship.webp','journey/teaching.webp','journey/vision.webp',
+ 'about-mufti-muhammad-ammar-misbahi/index.html','islamic-foundation-course/index.html',
+ 'application-success/index.html','application-success/success.css',
+ 'admin/index.html','admin/admin.css'
+];
+for(const file of publicFiles)await cp(file,'dist/'+file);
 // Keep form styles separate in source without another blocking browser request.
 await appendFile('dist/design.css','\n'+await readFile('admission.css','utf8'));
-await cp('journey','dist/journey',{recursive:true});
-for(const page of ['about-mufti-muhammad-ammar-misbahi','islamic-foundation-course'])await cp(page,'dist/'+page,{recursive:true});
-await cp('admin/index.html','dist/admin/index.html');
 for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
-await cp('admin/admin.css','dist/admin/admin.css');
-await cp('application-success','dist/application-success',{recursive:true});
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
 await build({stdin:{contents:source.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
 await build({entryPoints:['src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
