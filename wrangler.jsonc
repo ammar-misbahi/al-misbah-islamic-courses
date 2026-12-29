@@ -1,5 +1,7 @@
 {
   "name": "al-misbah-islamic-courses",
+  // MongoDB reads the named URL class. Use the native implementation directly.
+  "alias": { "whatwg-url": "./src/worker-url.ts" },
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-17",
   "compatibility_flags": [

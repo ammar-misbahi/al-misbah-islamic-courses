@@ -22,6 +22,9 @@ function bleedingCard(a,b,c,d,i){
 }
 const expiry=Date.parse('2027-02-01T00:00:00+05:30')
 let active
+const themeLabel=()=>dark?t('Light mode','روشن موڈ'):t('Dark mode','ڈارک موڈ')
+const themeGlyph=()=>dark?icon('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'):icon('M21 14A9.6 9.6 0 0 1 10 3 9.4 9.4 0 1 0 21 14Z')
+let pendingDialog=0,menuListeners
 function render(){
 ur=lang==='ur';active=Date.now()<expiry
 const offer=t('Limited seats · Offer ends 31 January 2027','محدود نشستیں • رعایت ۳۱ جنوری ۲۰۲۷ تک')
@@ -51,8 +54,8 @@ const root=document.querySelector('#app')
 const reuse=lang==='en' && root.dataset.offer===(active?'on':'off')
 root.dataset.offer=active?'on':'off'
 if(!reuse)root.innerHTML=`
-<header><div class="wrap row">${brand}<nav><a href="#top">${t('Overview','تعارف')}</a><a href="#topics">${syll}</a><a href="#fees">${fee}</a><a href="#admission">${tr(reg)}</a><a href="#faq">${t('FAQs','سوالات')}</a></nav>
-<div class="actions"><button id="menu" aria-expanded="false" aria-label="${tr('Menu|مینو|मेन्यू')}">☰</button><select dir="ltr" id="lang" aria-label="English / हिन्दी / اردو">${[['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([k,l])=>`<option value="${k}" ${lang===k?'selected':''}>${l}</option>`).join('')}</select><button id="theme" aria-label="${dark?t('Light mode','روشن موڈ'):t('Dark mode','ڈارک موڈ')}" aria-pressed="${dark}">${dark?icon('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'):icon('M21 14A9.6 9.6 0 0 1 10 3 9.4 9.4 0 1 0 21 14Z')}</button><a class="btn" href="${contact}">${wa}${t('WhatsApp','واٹس ایپ')}</a></div></div></header>
+<header><div class="wrap row">${brand}<nav id="mainNav"><a href="#top">${t('Overview','تعارف')}</a><a href="#topics">${syll}</a><a href="#fees">${fee}</a><a href="#admission">${tr(reg)}</a><a href="#faq">${t('FAQs','سوالات')}</a></nav>
+<div class="actions"><button id="menu" aria-controls="mainNav" aria-expanded="false" aria-label="${tr('Menu|مینو|मेन्यू')}">☰</button><select dir="ltr" id="lang" aria-label="English / हिन्दी / اردو">${[['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([k,l])=>`<option value="${k}" ${lang===k?'selected':''}>${l}</option>`).join('')}</select><button id="theme" aria-label="${themeLabel()}" aria-pressed="${dark}">${themeGlyph()}</button><a class="btn" href="${contact}">${wa}${t('WhatsApp','واٹس ایپ')}</a></div></div></header>
 <main id="top"><section class="hero"><div class="wrap">
 <div class="tag">${t('30-Day Islamic Foundation Course','۳۰ روزہ اسلامی فاؤنڈیشن کورس')}</div>
 <h1>${t('Learn your Deen.<br><i>Live it every day.</i>','دین کو سمجھیں،<br><i>زندگی میں اپنائیں۔</i>','दीन को समझें।<br><i>ज़िंदगी में अपनाएँ।</i>')}</h1>
@@ -91,15 +94,30 @@ ${admissionPanel()}<section class="wrap faq" id="faq"><div class="center"><h2>${
 </div></section></main>
 <dialog aria-labelledby="heading"></dialog><footer><div class="wrap row">${brand}<button id="privacy" class="under">${privacy}</button><a class="row" href="${contact}">${wa}${label} <bdi dir="ltr">+91 6307133237</bdi></a></div></footer><a class="btn float" aria-label="${label}" href="${contact}">${wa}</a>`
 delete root.dataset.offer
-document.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);document.querySelector('#lang').onchange=e=>{lang=e.target.value;render()}
+document.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);document.querySelector('#lang').onchange=e=>{lang=e.target.value;render();document.querySelector('#lang').focus({preventScroll:true})}
 bindApplication()
 const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
 function toggleMenu(open){nav.classList.toggle('expanded',open);menu.setAttribute('aria-expanded',String(open))}
-menu.onclick=()=>toggleMenu(!nav.classList.contains('expanded'))
+menu.onclick=()=>{
+ const open=!nav.classList.contains('expanded')
+ toggleMenu(open)
+ if(open)nav.querySelector('a')?.focus({preventScroll:true})
+}
 nav.onclick=()=>toggleMenu(false)
-document.onkeydown=e=>{if(e.key==='Escape')toggleMenu(false)}
+document.onkeydown=e=>{
+ if(e.key==='Escape'&&nav.classList.contains('expanded')){
+  toggleMenu(false)
+  menu.focus({preventScroll:true})
+ }
+}
+function closeOutside(e){
+ if(nav.classList.contains('expanded')&&!nav.contains(e.target)&&!menu.contains(e.target))toggleMenu(false)
+}
+menuListeners?.abort()
+menuListeners=new AbortController()
+document.addEventListener('pointerdown',closeOutside,{signal:menuListeners.signal})
+document.addEventListener('focusin',closeOutside,{signal:menuListeners.signal})
 const dialog=document.querySelector('dialog')
-let pendingDialog=0
 async function show(i){
  const request=++pendingDialog
  let details
@@ -118,6 +136,8 @@ async function show(i){
  }
  const {lessons,policy,profile,study}=details||{}
 
+ if(i>=0)dialog.dataset.lessonIndex=String(i)
+ else delete dialog.dataset.lessonIndex
  const bio=i===-2
  dialog.className=bio?'journey':''
  const item=topics[i],data=details?t(...(item?lessons[i]:policy)):''
@@ -160,10 +180,23 @@ if(location.hash==='#about-me')show(-2)
 dialog.onclose=()=>{if(location.hash==='#about-me')history.replaceState(null,'',location.pathname+location.search)}
 document.querySelector('#privacy').onclick=()=>show(-1)
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
-document.querySelector('#theme').onclick=()=>{dark=!dark;render()}
+const theme=document.querySelector('#theme')
+function syncTheme(){
+ document.documentElement.classList.toggle('dark',dark)
+ theme.setAttribute('aria-label',themeLabel())
+ theme.setAttribute('aria-pressed',String(dark))
+ theme.innerHTML=themeGlyph()
+}
+if(reuse&&dark)syncTheme()
+theme.onclick=()=>{
+ dark=!dark
+ syncTheme()
+ try{localStorage.theme=dark?'dark':'light'}catch{}
+}
 try{localStorage.lang=lang;localStorage.theme=dark?'dark':'light'}catch{}
 }
 render()
+document.addEventListener('cancel-course-dialog',()=>{pendingDialog++})
 window.addEventListener("hashchange",()=>{if(location.hash==="#about-me")document.querySelector("#about").click()})
 
 setInterval(()=>{if(active&&Date.now()>=expiry&&!document.querySelector('dialog').open)render()},15000)

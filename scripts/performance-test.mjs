@@ -44,5 +44,18 @@ try{
   assert.equal(Buffer.from(await custom.arrayBuffer()).toString('hex'),'ffd8ffd9');
  }
  assert.equal(await (await get('ashrafia.webp','custom')).text(),'fallback');
+ const variants={fetch:async request=>{
+  const file=new URL(request.url).pathname;
+  return new Response(await readFile('dist'+file),{headers:{'Content-Type':file.endsWith('.avif')?'image/avif':'image/webp'}});
+ }};
+ const negotiate=(accept,mode)=>worker.fetch(new Request('https://example.test/ashrafia.webp?cover=1',{headers:{Accept:accept}}),{DATABASE_URL:mode,ASSETS:variants});
+ const avif=await negotiate('image/avif,image/webp','empty');
+ const webp=await negotiate('image/webp','empty');
+ assert.equal(avif.headers.get('Content-Type'),'image/avif');
+ assert.match(avif.headers.get('Vary'),/Accept/);
+ assert.equal(webp.headers.get('Content-Type'),'image/webp');
+ assert((await avif.arrayBuffer()).byteLength<(await webp.arrayBuffer()).byteLength);
+ assert.equal((await negotiate('image/avif','custom')).headers.get('Content-Type'),'image/jpeg');
+ console.log('PASS: AVIF negotiation and custom photo priority');
  console.log('PASS: both sizes, custom photo, static fallback, database failure and original admin image');
 }finally{await unlink(out)}
