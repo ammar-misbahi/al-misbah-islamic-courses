@@ -23,3 +23,17 @@ export async function writeSiteSettings(sql:Sql,v:SiteSettings){
  await ensureSiteSettings(sql);
  const [saved]=await sql`INSERT INTO site_settings(id,value) VALUES('public',${JSON.stringify(v)}::jsonb) ON CONFLICT(id) DO UPDATE SET value=EXCLUDED.value,updated_at=now() RETURNING value`;if(!saved)throw new Error('Site settings were not saved');return {...defaults,...saved.value} as SiteSettings;
 }
+
+// Read the public page and photo revision in one round trip. Only a new
+// deployment without a settings row needs the legacy MongoDB document.
+export async function readPublicSettings(sql:Sql,readLegacy:()=>Promise<SiteSettings|undefined>){
+ try{
+  const [row]=await sql`SELECT value,
+   (SELECT xmin::text FROM public_site_image WHERE id='hero') AS cover_revision
+   FROM site_settings WHERE id='public'`;
+  if(row)return {...defaults,...row.value,coverRevision:row.cover_revision??'default'};
+ }catch(error){
+  if((error as {code?:string}).code!=='42P01')throw error;
+ }
+ return {...await readSiteSettings(sql,readLegacy),coverRevision:'default'};
+}

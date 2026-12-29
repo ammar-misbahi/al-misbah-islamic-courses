@@ -1,10 +1,12 @@
 import {build,transform} from 'esbuild';
 import {runInNewContext} from 'node:vm';
-import {mkdir,readFile,writeFile,cp,readdir,rm} from 'node:fs/promises';
+import {appendFile,mkdir,readFile,writeFile,cp,readdir,rm} from 'node:fs/promises';
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist/admin',{recursive:true});
 const files=await readdir('.', {withFileTypes:true});
-for(const f of files)if(f.isFile()&&/\.(webp|jpg|jpeg|png|svg|ico|css|txt|xml)$/.test(f.name)&&!f.name.startsWith('.'))await cp(f.name,'dist/'+f.name);
+for(const f of files)if(f.isFile()&&f.name!=='admission.css'&&/\.(webp|avif|jpg|jpeg|png|svg|ico|css|txt|xml)$/.test(f.name)&&!f.name.startsWith('.'))await cp(f.name,'dist/'+f.name);
+// Keep form styles separate in source without another blocking browser request.
+await appendFile('dist/design.css','\n'+await readFile('admission.css','utf8'));
 await cp('journey','dist/journey',{recursive:true});
 for(const page of ['about-mufti-muhammad-ammar-misbahi','islamic-foundation-course'])await cp(page,'dist/'+page,{recursive:true});
 await cp('admin/index.html','dist/admin/index.html');

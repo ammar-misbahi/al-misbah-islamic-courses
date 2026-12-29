@@ -1,7 +1,7 @@
 import {createOwnerAuth,ensureAuthIndexes} from './auth';
 import {MongoClient, MongoServerError, type Db, type Collection} from 'mongodb';
 import {neon} from '@neondatabase/serverless';
-import {readSiteSettings,writeSiteSettings} from './site-settings';
+import {readPublicSettings,readSiteSettings,writeSiteSettings} from './site-settings';
 import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,feeAt,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
 interface Env {ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
 type Student=Finance&{_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
@@ -79,12 +79,19 @@ async function api(req:Request,env:Env){
  if(path.startsWith('/api/auth/'))throw new ApiError(404,'Not found');
  if(path.startsWith('/api/admin/')&&path!=='/api/admin/login'&&!req.headers.get('Cookie'))throw new ApiError(401,'Please sign in');
  if(!ready){if(path==='/api/settings'&&method==='GET')return json({ready:false,...defaults});console.warn('Setup incomplete',issues.map(i=>i.name));throw new ApiError(503,'Registration or login setup is incomplete. Check Cloudflare Secrets.')}
+ if(path==='/api/settings'&&method==='GET'){
+  const site=await readPublicSettings(pg(env),async()=>{
+   const legacy=await connect(env);
+   try{return (await settings(legacy.db('al_misbah')).findOne({_id:'public'}))?.value}
+   finally{await legacy.close()}
+  });
+  return json({...site,ready:true,country:typeof req.cf?.country==='string'?req.cf.country:'IN'});
+ }
  env={...env,SESSION_SECRET:await resilientSession(env)};
  let client:MongoClient;
  try{client=await connect(env)}catch(e){console.error('MongoDB connection failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Cannot connect to MongoDB. Check Atlas database credentials and Network Access.')}
  const db=client.db('al_misbah');
  try{
-  if(path==='/api/settings'&&method==='GET')return json({ready:true,country:typeof req.cf?.country==='string'?req.cf.country:'IN',...await getSettings(db,env)});
   if(path==='/api/hero-image'&&method==='GET'){
    const sql=await ensurePhotos(env);const [pic]=await sql`SELECT encode(bytes,'hex') AS hex FROM public_site_image WHERE id='hero'`;
    if(!pic)throw new ApiError(404,'No custom image');
@@ -183,8 +190,16 @@ async function api(req:Request,env:Env){
 // Only the public cover uses this short cache. Never cache student photos.
 async function publicCover(req:Request,env:Env){
  const fallback=async()=>{
-   const asset=await env.ASSETS.fetch(req);
+   const url=new URL(req.url);
+   const useAvif=url.pathname==='/ashrafia.webp'&&req.headers.get('Accept')?.includes('image/avif');
+   let asset:Response;
+   if(useAvif){
+    url.pathname='/cover.avif';
+    asset=await env.ASSETS.fetch(new Request(url,req));
+    if(!asset.ok&&asset.status!==304)asset=await env.ASSETS.fetch(req);
+   }else asset=await env.ASSETS.fetch(req);
    const response=new Response(asset.body,asset);
+   response.headers.append('Vary','Accept');
    response.headers.set('Cache-Control','public, max-age=60');
    return response;
  };
