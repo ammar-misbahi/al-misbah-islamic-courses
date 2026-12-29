@@ -1,7 +1,7 @@
 import {available,schedule} from './course';
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {mountPhoto,selectedPhoto,clearPhoto,processingPhoto} from './admission-photo';
-import {applyPublicContent} from './public-content';
+import {applyPublicContent,paintHeroFees} from './public-content';
 import {feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
 import type {CountryCode} from 'libphonenumber-js';
 
@@ -16,8 +16,7 @@ const locale=(en:string,hi:string,ur:string)=>document.documentElement.lang==='h
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 
 function applySettings(){
- if(!config)return;
- applyPublicContent(config);
+ if(config)applyPublicContent(config);
  updateFeeCard();
  updatePlanPrice();
 }
@@ -29,27 +28,32 @@ async function showAccount(form:HTMLFormElement){
  form.before(box);
  const link=document.createElement('a');
  link.className='under';
- link.href='/chat/?next=admission';
- link.textContent=locale('Sign in with Google to save this application (optional)','आवेदन सेव करने के लिए Google लॉगिन (वैकल्पिक)','درخواست محفوظ کرنے کے لیے اختیاری گوگل لاگ ان');
- box.append(link);
+ const unavailable=()=>{box.textContent=locale('Login unavailable','लॉगिन उपलब्ध नहीं है','لاگ ان دستیاب نہیں ہے')};
+ box.setAttribute('aria-busy','true');
+ let request=0;
  async function refreshIdentity(){
   if(!form.isConnected)return;
+  const version=++request;
   try{
    const response=await fetch('/api/account/status',{cache:'no-store'});
    if(!response.ok)throw Error();
    const info=await response.json();
-   if(!form.isConnected)return;
+   if(!form.isConnected||request!==version)return;
+   box.hidden=false;
    identity=info.account||'';
    if(identity){
     link.href='/chat/';
     link.textContent=locale('My applications','मेरे आवेदन','میری درخواستیں');
     box.replaceChildren(locale('Saving to ','खाते में सेव होगा · ','اکاؤنٹ میں محفوظ ہوگا · ')+info.email+' · ',link);
-   }else{
+   }else if(info.loginAvailable){
     link.href='/chat/?next=admission';
     link.textContent=locale('Optional Google sign-in to save this application','आवेदन सेव करने के लिए वैकल्पिक Google लॉगिन','درخواست محفوظ کرنے کے لیے اختیاری گوگل لاگ ان');
     box.replaceChildren(link);
-   }
-  }catch{box.textContent=locale('Account unavailable. Guest applications remain open.','खाते की जानकारी उपलब्ध नहीं है।','اکاؤنٹ دستیاب نہیں۔')}
+   }else unavailable();
+  }catch{
+   if(request!==version||!form.isConnected)return;
+   box.hidden=false;unavailable();
+  }finally{if(request===version)box.removeAttribute('aria-busy')}
  }
  link.addEventListener('click',()=>{
   // Keep a filled application in its tab while sign-in happens separately.
@@ -154,19 +158,36 @@ function updateFeeCard(){
   const info=$('#teachingMedium')||el('p','selected-fee');info.id='teachingMedium';info.textContent=medium;
   if(!info.isConnected)picker.closest('label')?.before(info);
  }
- const quote=feeQuote(config||{fee:'',singleFee:''},new Date(),selectedPlan),currency=(n:number)=>'₹'+n.toLocaleString('en-IN');
  const update=(id:string,value:string,hidden=false)=>{const node=$(id);if(node){node.textContent=value;node.hidden=hidden}};
  document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.feePlan===selectedPlan)));
  update('#planDescription',selectedPlan==='Both'?locale('Afternoon + night','दोपहर और रात','دوپہر اور رات'):selectedPlan==='Afternoon'?locale('Afternoon session','दोपहर का सेशन','دوپہر کی کلاس'):locale('Night session','रात का सेशन','رات کی کلاس'));
  const time=selectedPlan==='Both'?schedule(config?.course):selectedPlan==='Night'?config?.course?.nightTime:config?.course?.afternoonTime;
  const description=$('#planDescription');
  if(description&&time)description.append(' · '+time+(selectedPlan==='Both'?'':' IST'));
+ const current=config?.ready?config:undefined;
+ const now=new Date(),currency=(n:number)=>'₹'+n.toLocaleString('en-IN');
+ const quote=current&&feeQuote(current,now,selectedPlan);
+ if(configLoaded)paintHeroFees(current);
+ const price=$('#planCurrentPrice');
+ if(price){
+  price.classList.toggle('fee-pending',!configLoaded);
+  price.setAttribute('aria-busy',String(!configLoaded));
+  price.textContent=quote?currency(quote.fee):configLoaded?'—':'';
+ }
+ if(!quote){
+  for(const id of ['#planRegularPrice','#planDiscount'])update(id,'',true);
+  update('#planSavings',feeUnavailable(),!configLoaded);
+  return;
+ }
  update('#planRegularPrice',currency(quote.regular),quote.savings===0);
- update('#planCurrentPrice',currency(quote.fee));
+
  update('#planDiscount',quote.discountPercent+'% '+locale('OFF','छूट','رعایت'),quote.savings===0);
  update('#planSavings',locale('You save ','आपकी बचत ','آپ کی بچت ')+currency(quote.savings),quote.savings===0);
 }
-function updatePlanPrice(){const batch=$<HTMLSelectElement>('#batch'),box=$('#selectedPlanPrice');if(box&&batch){const s=config||{fee:'',singleFee:''};box.textContent=batch.value===''?locale('Choose a batch to see the fee.','फीस देखने के लिए बैच चुनें।','فیس دیکھنے کے لیے کلاس منتخب کریں۔'):locale('Your total fee: ','आपकी कुल फीस: ','آپ کی کل فیس: ')+'₹'+feeAt(s,new Date(),feePlans[Number(batch.value)]).toLocaleString('en-IN')}}
+function feeUnavailable(){return locale('Fee unavailable','फ़ीस उपलब्ध नहीं है','فیس دستیاب نہیں')}
+function updatePlanPrice(){const batch=$<HTMLSelectElement>('#batch'),box=$('#selectedPlanPrice');if(box&&batch){const pending=!configLoaded&&batch.value!=='';
+ box.classList.toggle('fee-pending',pending);box.setAttribute('aria-busy',String(pending));
+ box.textContent=batch.value===''?locale('Choose a batch to see the fee.','फीस देखने के लिए बैच चुनें।','فیس دیکھنے کے لیے کلاس منتخب کریں۔'):pending?'':!config?.ready?feeUnavailable():locale('Your total fee: ','आपकी कुल फीस: ','آپ کی کل فیس: ')+'₹'+feeAt(config,new Date(),feePlans[Number(batch.value)]).toLocaleString('en-IN')}}
 let phoneObserver:IntersectionObserver|undefined;
 function enhance(){
  applySettings();

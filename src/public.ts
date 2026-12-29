@@ -1,4 +1,4 @@
-import {applyPublicContent} from './public-content';
+import {applyPublicContent,paintHeroFees} from './public-content';
 import {startLiveSettings,type PublicConfig} from './live-settings';
 
 if(document.querySelector('#apply,#selectFeePlan')){
@@ -9,8 +9,12 @@ if(document.querySelector('#apply,#selectFeePlan')){
  });
 }else{
  let site:PublicConfig|undefined;
- const paint=()=>{if(site)applyPublicContent(site)};
- startLiveSettings(next=>{if(next){site=next;paint()}});
+ let loaded=false;
+ const paint=()=>{
+  if(site)applyPublicContent(site);
+  if(loaded)paintHeroFees(site?.ready?site:undefined);
+ };
+ startLiveSettings(next=>{loaded=true;site=next;paint()});
  const root=document.querySelector('#app');
  if(root)new MutationObserver(paint).observe(root,{childList:true});
  document.addEventListener('course-dialog-ready',paint);

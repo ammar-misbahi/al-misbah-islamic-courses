@@ -1,6 +1,4 @@
 const hi={
-"Offer ends 31 January 2027":"ऑफ़र 31 जनवरी 2027 तक",
-"Regular fee from 1 February 2027 — ₹2,999":"1 फ़रवरी 2027 से पूरी फ़ीस ₹2,999",
 "Assalamu Alaikum, I would like to enquire about the 30-Day Islamic Foundation Course.":"अस्सलामु अलैकुम, मुझे 30 दिन के इस्लामी कोर्स में दाख़िले की जानकारी चाहिए।",
 "Assalamu Alaikum, please share the Zoom class passcode and joining details for Al Misbah.":"अस्सलामु अलैकुम, कृपया ज़ूम क्लास का पासकोड और जुड़ने का तरीक़ा बताएं।",
 "WhatsApp only":"सिर्फ़ व्हाट्सऐप","Course fees":"कोर्स की फ़ीस","Curriculum":"क्या पढ़ेंगे","Overview":"परिचय","FAQs":"सवाल","Light mode":"लाइट मोड","Dark mode":"डार्क मोड","WhatsApp":"व्हाट्सऐप",
@@ -13,7 +11,7 @@ const hi={
 "Join Zoom class":"ज़ूम क्लास में जुड़ें","Meeting ID":"मीटिंग आईडी","What you’ll learn":"आप क्या सीखेंगे?",
 "Admission offer":"दाख़िले पर छूट","30 hours of live teaching":"30 घंटे की लाइव क्लास",
 "Learn with Mufti Muhammad Ammar Misbahi, a specialist in Islamic jurisprudence. Practise wudu and salah, and bring questions beyond the day’s lesson.":"इस्लामी फ़िक़्ह के जानकार मुफ़्ती मुहम्मद अम्मार मिस्बाही से वुज़ू और नमाज़ का सही तरीक़ा सीखें। आप सबक़ से अलग सवाल भी पूछ सकते हैं।",
-"Request Zoom passcode":"ज़ूम का पासकोड माँगें","60% OFF":"60% छूट","Tuition":"पढ़ाई की फ़ीस","Admission":"दाख़िला","Total":"कुल फ़ीस","Save ₹1,501 · About ₹33 per class":"₹1,501 की बचत · लगभग ₹33 प्रति क्लास","Common questions":"आम सवाल","Request passcode":"पासकोड माँगें"}
+"Request Zoom passcode":"ज़ूम का पासकोड माँगें","Tuition":"पढ़ाई की फ़ीस","Admission":"दाख़िला","Total":"कुल फ़ीस","Common questions":"आम सवाल","Request passcode":"पासकोड माँगें"}
 const hindi=[
 ['ईमान और अक़ीदा','अगर कोई दोस्त मेरे ईमान पर सवाल करे तो मैं कैसे जवाब दूँ?'],
 ['वुज़ू, ग़ुस्ल और पाकी','अगर शक हो कि वुज़ू बाकी है या नहीं तो क्या करूँ?'],

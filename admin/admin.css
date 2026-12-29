@@ -82,7 +82,7 @@ dialog.confirm-dialog::backdrop{background:#102e25a6;backdrop-filter:blur(4px)}
 .studio-top{position:sticky;top:0;z-index:6;background:#f1f5f2f5;backdrop-filter:blur(8px);padding:10px 0;border-bottom:1px solid var(--border)}.editor-state{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:8px 10px;font-size:12px;font-weight:650;background:#e8ede9;color:#405b50;line-height:1.3}.editor-state.dirty{background:#fff0cf;color:#79541b}.editor-state.success{background:#dff4e6;color:#12613c}.editor-state.error{background:#fbe4e0;color:#9b312b}.publish-section{width:100%;min-height:45px;margin:5px 0 18px}.field-help{font-size:12px;color:var(--muted);display:block;margin-top:6px;line-height:1.5}#fields input[inputmode=numeric]{font-size:19px;font-weight:650;min-height:46px;font-variant-numeric:tabular-nums}.studio-top .btn{min-height:42px}@media(max-width:620px){.studio-top{margin-top:10px;gap:7px}.studio-top>.btn{flex:1;min-width:0;font-size:13px;padding:10px}.editor-state{width:100%}}
 
 /* Al Misbah branded, non-blocking loading states */
-.admin-boot{min-height:100dvh;display:grid;place-items:center;padding:20px}.admin-boot .admin-loading{width:min(420px,100%);margin:0;min-height:260px}.admin-loading{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:30px;color:var(--green);background:radial-gradient(ellipse at center,#f7fbf7 0,#fff 72%)}.loading-emblem{position:relative;width:85px;height:85px;border-radius:50%;display:grid;place-items:center;background:#fff;margin-bottom:9px;box-shadow:0 8px 30px #0e3e2e10}.loading-emblem:before,.loading-emblem:after{content:"";position:absolute;inset:0;border:3px solid #e0eee5;border-top-color:#177a55;border-right-color:#ceac65;border-radius:50%;animation:almisbah-rotate 1.15s linear infinite}.loading-emblem:after{inset:7px;border:1px solid #d6e6da;border-bottom-color:#cdaa60;animation:almisbah-rotate 2.2s linear infinite reverse}.loading-emblem img{position:relative;width:43px;height:43px;object-fit:contain}.admin-loading strong{font-size:16px;font-weight:700;letter-spacing:-.15px}.admin-loading>span{font-size:12px;color:var(--muted)}.btn.is-loading:before{content:"";width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;flex-shrink:0;animation:almisbah-rotate .8s linear infinite}@keyframes almisbah-rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.loading-emblem:before,.loading-emblem:after,.btn.is-loading:before{animation:none}}
+.admin-boot{min-height:100dvh;display:grid;place-items:center;padding:20px}.admin-boot .admin-loading{width:min(420px,100%);margin:0;min-height:260px}.admin-loading{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:30px;color:var(--green);background:radial-gradient(ellipse at center,#f7fbf7 0,#fff 72%)}.loading-emblem{position:relative;width:85px;height:85px;border-radius:50%;display:grid;place-items:center;background:#fff;margin-bottom:9px;box-shadow:0 8px 30px #0e3e2e10}.loading-emblem:before,.loading-emblem:after{content:"";position:absolute;inset:6px;border-radius:24%;border:1.5px solid #338269;transform:rotate(45deg);animation:emblem-breathe 1.5s ease-in-out infinite alternate}.loading-emblem:after{border-color:#c89645;animation-delay:-1.5s;transform:rotate(0)}@keyframes emblem-breathe{to{scale:.84;opacity:.35}}.loading-emblem img{position:relative;width:43px;height:43px;object-fit:contain}.admin-loading strong{font-size:16px;font-weight:700;letter-spacing:-.15px}.admin-loading>span{font-size:12px;color:var(--muted)}.btn.is-loading:before{content:"";width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;flex-shrink:0;animation:almisbah-rotate .8s linear infinite}@keyframes almisbah-rotate{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.loading-emblem:before,.loading-emblem:after,.btn.is-loading:before{animation:none}}
 .login .brand small{color:#755320}
 
 .payment-actions{display:flex;flex-wrap:wrap;gap:9px}
@@ -160,3 +160,24 @@ dialog details{margin-block:14px;overflow-wrap:anywhere}dialog summary{cursor:po
 .text-studio:has([aria-pressed=true])+#sitePreview{height:clamp(300px,48vh,640px)}
 .preview-panel:has(.text-studio [aria-pressed=true]){max-height:95vh;overflow:auto;align-content:start;grid-template-columns:minmax(0,1fr)}
 @media(max-width:800px){.editor-layout:has(.text-studio [aria-pressed=true]) .preview-panel{order:-1}.text-studio .pick-tools{gap:4px}.preview-panel{min-width:0;width:100%}}
+
+/* Match the loaded grids, table cells and mobile student cards. */
+.pending-layout{pointer-events:none}
+.placeholder{display:block;max-width:100%;width:100%;height:.9em;border-radius:6px;background:linear-gradient(105deg,#e6ede9 30%,#f5f8f6 49%,#e6ede9 68%);background-size:260% 100%;animation:pending-sweep 1.65s ease-in-out infinite}
+.placeholder.name{width:105px}.placeholder.short{width:64px;height:9px;margin-top:7px}
+.placeholder.title{width:200px;height:23px;margin-block:15px}
+.placeholder.number{width:2.3em;height:1.15em}
+.placeholder.cell{width:78px}.placeholder.action{width:90px;height:32px}
+.placeholder.tool,.placeholder.search{width:142px;height:42px;border-radius:10px}
+.placeholder.search{width:260px;flex:1 1 190px}
+.placeholder.field{height:52px;margin-block:18px}
+.student-body .placeholder.field{height:37px;margin-block:12px}
+.placeholder.chart{grid-column:2;grid-row:1;height:100%}
+.placeholder.preview{height:min(76vh,800px)}
+.pending-layout .edit-panel .field{height:90px}
+.pending-layout .student-cover .avatar{border-radius:50%}
+@keyframes pending-sweep{from{background-position:100% 0}to{background-position:0 0}}
+/* A travelling dot for publishing, distinct from the sign-in ring. */
+:is(#publishSection,.studio-top .btn).is-loading:before{width:6px;height:6px;border:0;margin-inline:9px;box-shadow:-9px 0 currentColor,9px 0 currentColor;animation:publish-pulse .85s ease-in-out infinite alternate}
+@keyframes publish-pulse{from{opacity:.45;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.placeholder,:is(#publishSection,.studio-top .btn).is-loading:before{animation:none}}

@@ -1,5 +1,5 @@
 import {previewMode,startLiveSettings} from './live-settings';
-import {io,type Socket} from 'socket.io-client';
+import type {Socket} from 'socket.io-client';
 
 type Profile={name:string;email:string};
 type Application={student:string;studentCode:string;batch:string;status:string;fee?:number;paid?:number;discount?:number;city?:string;education?:string;language?:string;mobile?:string;guardian?:string;age?:string;email?:string;createdAt:string};
@@ -49,7 +49,18 @@ async function api<T>(path:string,method='GET',data?:object):Promise<T>{
 function fail(reason:unknown){
  error.textContent=reason instanceof Error?reason.message:'Please try again.';
 }
+function unavailable(){
+ const card=el('section','welcome');
+ const lang=document.documentElement.lang;
+ const text=(en:string,hi:string,ur:string)=>lang==='hi'?hi:lang==='ur'?ur:en;
+ card.dir=lang==='ur'?'rtl':'ltr';
+ card.append(el('h1','',text('Login unavailable','लॉगिन उपलब्ध नहीं है','لاگ ان دستیاب نہیں ہے')),
+  link('/admission/',text('Apply without signing in →','बिना लॉगिन आवेदन करें →','بغیر لاگ ان درخواست دیں ←')),
+  link('/contact/',text('Contact the teacher','उस्ताद से संपर्क करें','استاد سے رابطہ کریں')));
+ panel.replaceChildren(card);
+}
 function login(account:Account){
+ if(!previewMode&&(!account.clientId||!account.nonce)){unavailable();return}
  const card=el('section','welcome');
  card.append(el('div','kicker','Al Misbah · Student account'),el('h1','',goApply?'Save your application':'Talk to your teacher'),
   el('p','','Sign in with Google for a private conversation with your teacher and access to applications you submit while signed in.'),
@@ -77,7 +88,7 @@ function login(account:Account){
    };
    document.head.append(script);
   };
- }else slot.textContent='Google sign-in is not available right now. Contact the teacher on WhatsApp for help.';
+ }else{choice.disabled=true;slot.append(choice)}
  card.append(slot,link('/admission/','Apply without signing in →'),link('/contact/','Contact the teacher'),link('/privacy/','Privacy'));
  panel.replaceChildren(card);
 }
@@ -101,7 +112,8 @@ function records(side:HTMLElement,account:Account){
  }
  side.append(link('/admission/','New application →'),link('/privacy/','Privacy & corrections'));
 }
-function conversation(account:Account){
+async function conversation(account:Account){
+ const {io}=await import('socket.io-client');
  const layout=el('section','room'),side=el('aside'),main=el('section','conversation'),head=el('div','head');
  const who=el('h1','',admin?'Teacher inbox':'Teacher chat'),identity=el('small'),heading=el('div','heading');
  const toggle=button(admin?'Inbox':'Applications','toggle'),log=el('div','log'),form=el('form'),body=el('textarea'),send=button('Send','primary');
@@ -117,7 +129,7 @@ function conversation(account:Account){
  const list=el('div','threads');
  if(admin){side.append(el('h2','','Conversations'),list);showSide(true)}
  else{
-  records(side,account);
+  records(side,account);log.append(chatPlaceholder(true));
   const logout=button('Sign out','logout');
   logout.onclick=async()=>{
    logout.disabled=true;
@@ -131,14 +143,14 @@ function conversation(account:Account){
  const conn=socket=io({path:'/api/chat/socket',query:{role:admin?'admin':'student'},transports:['websocket'],autoConnect:false,reconnectionDelayMax:8000});
  function controls(){
   body.disabled=!ready||!conn.connected;send.disabled=body.disabled||!body.value.trim();
-  send.textContent=pending.get(selected)?.body===body.value.trim()?'Retry':'Send';
+  send.removeAttribute('aria-busy');send.textContent=pending.get(selected)?.body===body.value.trim()?'Retry':'Send';
  }
  function select(id:string){
   if(selected)drafts.set(selected,body.value);
   selected=id;ready=false;
   const t=threads.find(v=>v.id===id);
   who.textContent=t?.name||'Student';identity.textContent=t?.email||'';
-  log.replaceChildren(el('p','empty','Opening chat…'));
+  log.replaceChildren(chatPlaceholder(true));
   body.value=drafts.get(id)||'';controls();showSide(false);
   if(conn.connected)conn.emit('open',id);
   renderList();
@@ -215,17 +227,25 @@ function conversation(account:Account){
   const outgoing=previous?.body===text?previous:{body:text,id:crypto.randomUUID()};
   pending.set(selected,outgoing);error.textContent='';
   conn.emit('send',{...outgoing,thread:selected});
-  send.disabled=true;send.textContent='Sending…';body.focus();
+  send.disabled=true;send.setAttribute('aria-busy','true');send.textContent='Sending…';body.focus();
   window.setTimeout(controls,5000);
  };
  controls();conn.connect();
 }
+function chatPlaceholder(messages=false){
+ const item=el('div',messages?'pending-messages':'welcome pending-account');
+ item.setAttribute('role','status');item.setAttribute('aria-busy','true');
+ item.setAttribute('aria-label',messages?'Opening chat':'Opening your account');
+ item.append(el('span'),el('span'),el('span'),el('span'));
+ return item;
+}
 async function start(){
- panel.replaceChildren(el('p','empty','Opening your account…'));
+ panel.replaceChildren(chatPlaceholder());
  try{
   const account=await api<Account>(admin?'admin/chat':'account');
-  if(admin||account.user)conversation(account);else login(account);
+  if(admin||account.user)await conversation(account);else login(account);
  }catch(e){
+  if(!admin){unavailable();return}
   fail(e);const retry=button('Try again','primary');retry.onclick=()=>{error.textContent='';void start()};panel.replaceChildren(retry,link('/contact/','Contact the teacher'));
  }
 }

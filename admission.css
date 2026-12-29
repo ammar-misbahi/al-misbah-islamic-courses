@@ -11,7 +11,10 @@
 .hero-price .both-hero{font-size:inherit}
 .journey .chapter div[data-content-edited=true]{white-space:pre-line}
 #applicationStatus.is-loading{display:flex;align-items:center;gap:8px}
-#applicationStatus.is-loading:before,#submitAdmission.is-loading:before{content:"";width:17px;height:17px;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-spin .8s linear infinite;flex-shrink:0}
+#applicationStatus.is-loading:before,#submitAdmission.is-loading:before{content:"";flex:none;width:17px;height:17px}
+#applicationStatus.is-loading:before{border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-spin .8s linear infinite}
+#submitAdmission.is-loading:before{background:currentColor;clip-path:polygon(50% 0,96% 46%,75% 46%,60% 30%,60% 78%,40% 78%,40% 30%,25% 46%,4% 46%);animation:submit-lift .8s ease-in-out infinite alternate}
+@keyframes submit-lift{from{transform:translateY(3px);opacity:.5}to{transform:translateY(-3px)}}
 @keyframes public-spin{to{transform:rotate(360deg)}
 }
 @media(prefers-reduced-motion:reduce){#applicationStatus.is-loading:before,#submitAdmission.is-loading:before{animation:none}
@@ -57,3 +60,8 @@
 
 .account-choice{font-size:14px;line-height:1.6;overflow-wrap:anywhere;margin:0 0 18px;border-bottom:1px solid var(--line);padding:0 0 16px}
 .account-choice a{color:var(--accent);font-size:inherit}
+
+.account-choice[aria-busy=true]:empty:before,.photo-picker[aria-busy=true] .photo-status:before{content:"";display:block;background:linear-gradient(110deg,var(--line) 30%,var(--panel) 50%,var(--line) 70%);background-size:260% 100%;animation:fee-shine 1.5s ease-in-out infinite}
+.account-choice[aria-busy=true]:empty:before{width:min(100%,310px);height:1.6em;border-radius:6px}
+.photo-picker[aria-busy=true] .photo-status:before{width:110px;height:110px;border-radius:12px;margin:10px 0}
+@media(prefers-reduced-motion:reduce){.account-choice[aria-busy=true]:empty:before,.photo-picker[aria-busy=true] .photo-status:before{animation:none}}

@@ -13,6 +13,14 @@ export async function digest(value:string){
  const result=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
  return Array.from(new Uint8Array(result),x=>x.toString(16).padStart(2,'0')).join('');
 }
+export const hasStudentCookie=(req:Request)=>!!read(req,loginCookie);
+export function guestAccount(clientId?:string){
+ const headers=new Headers({'Cache-Control':'private, no-store','Vary':'Cookie'});
+ if(!clientId)return Response.json({loginAvailable:false},{headers});
+ const nonce=token();
+ headers.append('Set-Cookie',cookie(nonceCookie,nonce,600));
+ return Response.json({clientId,nonce,loginAvailable:true},{headers});
+}
 export async function studentSession(req:Request,db:Db){
  const id=read(req,loginCookie);
  return id?logins(db).findOne({_id:await digest(id),expiresAt:{$gt:new Date()}}):null;
@@ -22,11 +30,7 @@ export async function account(req:Request,db:Db,clientId:string|undefined,discon
  const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
  const login=await studentSession(req,db);
  if(req.method==='GET'){
-  if(!login){
-   const nonce=token();
-   headers.append('Set-Cookie',cookie(nonceCookie,nonce,600));
-   return reply({clientId:clientId||'',nonce});
-  }
+  if(!login)return guestAccount(clientId);
   // Bind only by the verified account at submission. Email and phone matches
   // must never grant access to an anonymous or another family's application.
   const rows=await db.collection<Finance&{account:string}>('students').find({account:login.account},{

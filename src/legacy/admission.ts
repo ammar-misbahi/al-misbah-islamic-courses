@@ -1,6 +1,5 @@
 const tr=s=>t(...s.split('|'))
 const reg='Admission form|داخلہ فارم|दाख़िला फ़ॉर्म'
-const priceNow=()=>Date.now()<expiry?'₹699':'₹1,499'
 const draft={}
 const fields=[
 ['student','Student’s full name|طالب علم کا پورا نام|विद्यार्थी का पूरा नाम'],

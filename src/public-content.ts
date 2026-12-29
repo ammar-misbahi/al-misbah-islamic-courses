@@ -1,4 +1,4 @@
-import {available,offerActive,schedule} from './course';
+import {available,defaultOfferEnd,offerActive,schedule} from './course';
 import {editableSections,feeAt,type SiteSettings} from './shared';
 
 const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector);
@@ -6,6 +6,16 @@ const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySele
 const originals=new WeakMap<Element,{html:string;value:string}>();
 const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new WeakMap<HTMLElement,string>();
 
+export function paintHeroFees(site?:SiteSettings){
+ const now=new Date();
+ for(const [selector,plan] of [['.single-hero','Afternoon'],['.both-hero','Both']]){
+  const node=document.querySelector(selector);
+  if(!node)continue;
+  node.classList.remove('fee-pending');
+  node.removeAttribute('aria-busy');
+  node.textContent=site?'₹'+feeAt(site,now,plan).toLocaleString('en-IN'):'—';
+ }
+}
 export function applyPublicContent(input:SiteSettings){
  const lang=document.documentElement.lang;
  if(lang==='en')$('#translation-hint')?.remove();
@@ -79,15 +89,13 @@ export function applyPublicContent(input:SiteSettings){
  const closed=!c.admissionOpen;
  const fallback=lang==='hi'?'दाख़िला बंद है':lang==='ur'?'داخلے بند ہیں':'Admissions closed';
  const active=offerActive(c.course,new Date());
- const dates=c.course?.offerEnd;
+ const dates=c.course?.offerEnd||defaultOfferEnd;
  const label=lang==='hi'?'कोर्स फ़ीस':lang==='ur'?'کورس فیس':'Course fees';
  const end=dates&&new Date(dates).toLocaleDateString(lang+'-IN',{dateStyle:'long',timeZone:'Asia/Kolkata'});
  const promo=closed?(c.copy.closedReason||fallback):!active?label:c.copy.heroOffer||
   (end?(lang==='hi'?'ऑफर समाप्ति · ':lang==='ur'?'رعایت کی آخری تاریخ · ':'Offer ends ')+end:'');
  set('.hero .limit',promo);
  set('#fees .split>div:first-child .tag',promo);
- const offer=$('#selectFeePlan + small');
- if(offer)offer.hidden=closed||!!promo||!active;
 
  set('dialog.journey #heading',c.copy?.teacherName);
  for(const button of document.querySelectorAll<HTMLElement>('.roadmap-open[data-topic]')){
@@ -118,9 +126,6 @@ export function applyPublicContent(input:SiteSettings){
   }
   banner.textContent=c.announcement;
  }
- const amount=(n:number)=>'₹'+n.toLocaleString('en-IN');
- set('.hero-price strong',amount(feeAt(c,new Date(),'Afternoon')));
- set('.both-hero',amount(feeAt(c)));
  updateContact(c.contact);
 }
 

@@ -1,4 +1,4 @@
-import {account,studentSession,digest} from './account';
+import {account,studentSession,digest,guestAccount,hasStudentCookie} from './account';
 import {upgrade,disconnect} from './chat-server';
 export {CourseChat} from './chat-server';
 import {available,slots,schedule,type Course} from './course';
@@ -172,13 +172,20 @@ async function api(req:Request,env:Env){
  if(method!=='GET'&&req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid request origin');
  env=normalizeEnv(env);
  const issues=configIssues(env),ready=issues.length===0;
+ const googleId=ready?env.GOOGLE_CLIENT_ID?.trim():undefined;
+ // The guest experience must work without opening a student database session.
+ if(method==='GET'&&(!ready||!hasStudentCookie(req))){
+  if(path==='/api/account/status')return json({loginAvailable:!!googleId});
+  if(path==='/api/account')return guestAccount(googleId);
+ }
+ if(path==='/api/account'&&method==='POST'&&!googleId)throw new ApiError(503,'Login unavailable');
  const socket=path==='/api/chat/socket/'||path==='/api/chat/socket';
  if(socket){
   if(req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid chat origin');
   if(method!=='GET'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket'||url.searchParams.get('EIO')!=='4'||url.searchParams.get('transport')!=='websocket')throw new ApiError(400,'WebSocket transport required.');
   if(!req.headers.has('Cookie'))throw new ApiError(401,'Sign in to chat.');
  }
- if(path==='/api/health'&&method==='GET')return json({ready,issues,auth:'better-auth',authIndexRevision:2,dashboardVersion:23,pricingRevision:2,successRevision:2,feeCardRevision:3,roadmapRevision:1,paymentRevision:2,responsiveRevision:1,dialogRevision:1,storageRevision:2,settingsStorageRevision:1,chartRevision:2,settingsSyncRevision:1,passwordRevision:1,adminRoutesRevision:1,seoRevision:1});
+ if(path==='/api/health'&&method==='GET')return json({ready,issues,googleLoginConfigured:!!googleId,auth:'better-auth',authIndexRevision:2,dashboardVersion:23,pricingRevision:2,successRevision:2,feeCardRevision:3,roadmapRevision:1,paymentRevision:2,responsiveRevision:1,dialogRevision:1,storageRevision:2,settingsStorageRevision:1,chartRevision:2,settingsSyncRevision:1,passwordRevision:1,adminRoutesRevision:1,seoRevision:1});
  if(path.startsWith('/api/auth/'))throw new ApiError(404,'Not found');
  if(path.startsWith('/api/admin/')&&path!=='/api/admin/login'&&!req.headers.get('Cookie'))throw new ApiError(401,'Please sign in');
  if(!ready){if(path==='/api/settings'&&method==='GET')return json({ready:false,...defaults});console.warn('Setup incomplete',issues.map(i=>i.name));throw new ApiError(503,'Registration or login setup is incomplete. Check Cloudflare Secrets.')}
@@ -208,11 +215,11 @@ async function api(req:Request,env:Env){
   }
   if(path==='/api/account/status'&&method==='GET'){
    const identity=await studentSession(req,db);
-   return json(identity?{account:identity.account,email:identity.email}:{});
+   return json(identity?{account:identity.account,email:identity.email}:{loginAvailable:!!googleId});
   }
   if(path==='/api/account'){
    if(method==='POST')await throttle(db,req,env,'google',25,600000);
-   return await account(req,db,env.GOOGLE_CLIENT_ID?.trim(),id=>disconnect(env.CHAT,id));
+   return await account(req,db,googleId,id=>disconnect(env.CHAT,id));
   }
   if(socket&&url.searchParams.get('role')!=='admin'){
    const login=await studentSession(req,db);

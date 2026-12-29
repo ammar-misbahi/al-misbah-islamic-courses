@@ -30,7 +30,8 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   add('regularSingle','Regular single fee (₹, default 1,499)','number');
   add('regularBoth','Regular both fee (₹, default 2,999)','number');
   add('offerStart','Offer from (IST)','date');add('offerEnd','Offer through (IST)','date');
-  help.textContent='With an end date, the plan fees below apply only during the offer. After expiry the regular prices apply. Leave dates blank to keep existing pricing rules.';
+  help.textContent='With an end date, the plan fees above apply only during the offer. After expiry the regular prices apply. Leave dates blank to keep existing pricing rules.';
  }
- box.append(help);container.querySelector('h2')?.after(box);
+ box.append(help);
+ if(group==='Fees')container.append(box);else container.querySelector('h2')?.after(box);
 }

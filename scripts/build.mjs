@@ -49,7 +49,7 @@ for(const [slug,title] of Object.entries(pages)){
  try{runInNewContext(compiled.code,{document,URLSearchParams,location:{pathname,search:''},localStorage:{lang:'en',theme:'light'}},{timeout:3000})}
  catch(error){if(error!==stop)throw error}
  if(!markup.includes('<main')||!markup.includes('<h1'))throw Error('Incomplete route '+pathname);
- let html=base.replace('<div id="app"></div>',()=>'<div id="app" data-offer="'+app.dataset.offer+'">'+markup+'</div>');
+ let html=base.replace('<div id="app"></div>',()=>'<div id="app" data-prerendered="1">'+markup+'</div>');
  if(slug){
   const oldPage=slug.startsWith('islamic-')||slug.startsWith('about-')?await readFile(slug+'/index.html','utf8'):'';
   const schema=oldPage.match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g)?.join('')||'';
@@ -76,7 +76,7 @@ for(const route of ['chat','admin/chat']){
  await mkdir('dist/'+route,{recursive:true});
  await writeFile('dist/'+route+'/index.html',`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="${route==='chat'?'strict-origin-when-cross-origin':'no-referrer'}">
 <title>Private chat | Al Misbah</title><link rel="icon" href="/al-misbah-favicon.png">
 <link rel="stylesheet" href="/chat.css"><script type="module" src="/chat-ui.js"></script></head>
 <body><main id="chat"><p role="status">Opening Al Misbah…</p></main></body></html>`);

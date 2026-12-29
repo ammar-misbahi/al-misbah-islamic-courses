@@ -84,3 +84,14 @@ textarea{flex:1;resize:none;background:white;border:1px solid #bacdc4;border-rad
  form .primary{padding:12px 16px}
  .welcome{width:calc(100% - 24px)}
 }
+
+.pending-account span,.pending-messages span{display:block;height:16px;width:88%;border-radius:7px;background:#e3ebe6;animation:chat-breathe 1s ease-in-out infinite alternate}
+.pending-account span:first-child{height:44px;width:66%}
+.pending-account span:nth-child(3){width:52%}
+.pending-account span:last-child{height:48px;width:100%}
+.pending-messages{display:grid;gap:14px}
+.pending-messages span{height:50px;width:min(64%,340px);border-radius:16px 16px 16px 4px;background:#fff}
+.pending-messages span:nth-child(even){justify-self:end;width:min(50%,260px);border-radius:16px 16px 4px 16px;background:#dceae0;animation-delay:-.6s}
+.status:not(.online):before,button[aria-busy=true]{animation:chat-breathe .75s ease-in-out infinite alternate}
+@keyframes chat-breathe{to{opacity:.48}}
+@media(prefers-reduced-motion:reduce){.pending-account span,.pending-messages span,.status:not(.online):before,button[aria-busy=true]{animation:none}}

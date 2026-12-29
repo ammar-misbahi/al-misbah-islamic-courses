@@ -33,7 +33,8 @@ export function available(c:Course|undefined,batch:string){
  const first=a==='open'&&!!c?.afternoonTime,second=n==='open'&&!!c?.nightTime;
  return (!c?.mode||c.mode==='open')&&(batch==='Afternoon'?first:batch==='Night'?second:batch==='Either'?first||second:batch==='Both'&&first&&second);
 }
+export const defaultOfferEnd='2027-01-31';
 export function offerActive(c:Course|undefined,now:Date){
  const day=new Date(now.getTime()+19800000).toISOString().slice(0,10);
- return (!c?.offerStart||day>=c.offerStart)&&day<=(c?.offerEnd||'2027-01-31');
+ return (!c?.offerStart||day>=c.offerStart)&&day<=(c?.offerEnd||defaultOfferEnd);
 }
