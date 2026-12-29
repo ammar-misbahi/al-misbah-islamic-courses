@@ -28,7 +28,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*"
+      "/api/*", "/cover-480.webp", "/ashrafia.webp"
     ]
   },
   "workers_dev": true,

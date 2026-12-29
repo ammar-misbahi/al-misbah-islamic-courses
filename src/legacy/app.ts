@@ -47,7 +47,10 @@ topics.concat(faq).forEach(([a,b,c],i)=>{hi[a]=hindi[i][0];hi[c]=hindi[i][1]})
 const madina=t('Green Dome · Madinah','گنبدِ خضرا • مدینہ منورہ','गुम्बद-ए-ख़ज़रा • मदीना')
 const privacy=t("Privacy policy","رازداری کی پالیسی","प्राइवेसी नीति")
 const label=t('WhatsApp only','صرف واٹس ایپ'),fee=t('Course fees','کورس فیس'),syll=t('Curriculum','نصاب')
-document.querySelector('#app').innerHTML=`
+const root=document.querySelector('#app')
+const reuse=lang==='en' && root.dataset.offer===(active?'on':'off')
+root.dataset.offer=active?'on':'off'
+if(!reuse)root.innerHTML=`
 <header><div class="wrap row">${brand}<nav><a href="#top">${t('Overview','تعارف')}</a><a href="#topics">${syll}</a><a href="#fees">${fee}</a><a href="#admission">${tr(reg)}</a><a href="#faq">${t('FAQs','سوالات')}</a></nav>
 <div class="actions"><button id="menu" aria-expanded="false" aria-label="${tr('Menu|مینو|मेन्यू')}">☰</button><select dir="ltr" id="lang" aria-label="English / हिन्दी / اردو">${[['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([k,l])=>`<option value="${k}" ${lang===k?'selected':''}>${l}</option>`).join('')}</select><button id="theme" aria-label="${dark?t('Light mode','روشن موڈ'):t('Dark mode','ڈارک موڈ')}" aria-pressed="${dark}">${dark?icon('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'):icon('M21 14A9.6 9.6 0 0 1 10 3 9.4 9.4 0 1 0 21 14Z')}</button><a class="btn" href="${contact}">${wa}${t('WhatsApp','واٹس ایپ')}</a></div></div></header>
 <main id="top"><section class="hero"><div class="wrap">
@@ -59,11 +62,11 @@ document.querySelector('#app').innerHTML=`
 <div class="limit">${active?offer:t("Limited seats","نشستیں محدود ہیں")}</div><div class="mentor row">
 <svg class="portrait" viewBox="0 0 144 152" aria-hidden="true"><defs><clipPath id="arch"><path d="M12 144V74Q12 37 72 9Q132 37 132 74V144Z"/></clipPath></defs><path stroke="#edca87" stroke-width="1.4" d="M6 150V73Q6 33 72 2Q138 33 138 73V150Z"/><image href="teacher.webp" x="0" y="5" width="144" height="144" clip-path="url(#arch)"/></svg>
 <div><span>${t('Your teacher','آپ کے مدرس','आपके उस्ताद')}</span><b>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی')}</b><small>${t('15 years of study at Al Jamiatul Ashrafia','جامعہ اشرفیہ میں ۱۵ سال تعلیم','जामिया अशरफ़िया में 15 साल की पढ़ाई')}</small><small>${t('2 years of teaching experience','۲ سال کا تدریسی تجربہ','2 साल पढ़ाने का तजुर्बा')}</small><button class="bio" id="about" aria-haspopup="dialog">${t("About me","میرا تعارف","मेरे बारे में")} ↗</button><a class="seo-profile-link" href="/about-mufti-muhammad-ammar-misbahi/">${tr('Teacher profile|مدرس کا تعارف|उस्ताद का परिचय')}</a></div></div></div>
-<div class="campus"><img fetchpriority="high" src="ashrafia.webp" alt="${t('Al Jamiatul Ashrafia, Mubarakpur','الجامعۃ الاشرفیہ، مبارک پور','अल-जामिअतुल अशरफ़िया, मुबारकपुर')}">
-<button id="dome" aria-haspopup="dialog" aria-label="${madina}"><img src="madinah.jpg" alt=""><span>${t("Madinah","مدینہ منورہ","मदीना")}</span></button></div></section>
+<div class="campus"><img fetchpriority="high" src="/ashrafia.webp?cover=1" srcset="/cover-480.webp 480w, /ashrafia.webp?cover=1 864w" sizes="(max-width:740px) 100vw, 54vw" width="864" height="1536" alt="${t('Al Jamiatul Ashrafia, Mubarakpur','الجامعۃ الاشرفیہ، مبارک پور','अल-जामिअतुल अशरफ़िया, मुबारकपुर')}">
+<button id="dome" aria-haspopup="dialog" aria-label="${madina}"><img src="dome-preview.webp" alt=""><span>${t("Madinah","مدینہ منورہ","मदीना")}</span></button></div></section>
 <section id="zoom" class="schedule wrap"><div class="row"><div><div class="tag">${t("Zoom classroom","زوم کلاس","ज़ूम क्लास")}</div><b>${t('Starts 1 Ramadan','آغاز یکم رمضان سے')}</b><p>${t('Expected 9 February 2027 in India, subject to moon sighting.','بھارت میں متوقع تاریخ ۹ فروری ۲۰۲۷ ہے۔ حتمی تاریخ چاند دیکھ کر طے ہوگی۔','भारत में 9 फ़रवरी 2027 से शुरू होने की उम्मीद है। तारीख़ चाँद दिखने पर तय होगी।')}</p><p>${t('Daily afternoon and night classes, with timings based on student preferences.','روزانہ دوپہر اور رات میں کلاسیں ہوں گی۔ اوقات طلبہ و طالبات کی سہولت کے مطابق طے کیے جائیں گے۔')}</p></div>
 <div class="join"><small>${tr('Already enrolled?|داخلہ ہو چکا ہے؟|दाख़िला हो चुका है?')}</small><a href="${zoom}" class="btn">${tr('Request Zoom link|زوم لنک مانگیں|ज़ूम लिंक माँगें')}</a></div></div></section>${learning(topics)}<section class="wrap" id="topics"><div class="center"><div class="tag">${syll}</div><h2>${t('What you’ll learn','آپ کیا سیکھیں گے؟')}</h2><a class="seo-course-link" href="/islamic-foundation-course/">${tr('Explore the full Islamic foundation course|مکمل اسلامی فاؤنڈیشن کورس دیکھیں|पूरा इस्लामी फ़ाउंडेशन कोर्स देखें')} →</a></div>
-<div class="grid">${topics.map(([a,b,c,d],i)=>i===6?bleedingCard(a,b,c,d,i):`<article><img src="${i}.webp" alt=""><div><h3>${t(a,b)}</h3><p>${t(c,d)}</p><button class="read" data-topic="${i}" aria-haspopup="dialog">${t("View lesson details","سبق کی تفصیل","और जानें")} <span>＋</span></button></div></article>`).join('')}</div></section>
+<div class="grid">${topics.map(([a,b,c,d],i)=>i===6?bleedingCard(a,b,c,d,i):`<article><img loading="lazy" decoding="async" src="${i}.webp" alt=""><div><h3>${t(a,b)}</h3><p>${t(c,d)}</p><button class="read" data-topic="${i}" aria-haspopup="dialog">${t("View lesson details","سبق کی تفصیل","और जानें")} <span>＋</span></button></div></article>`).join('')}</div></section>
 ${roadmap(topics)}<section id="fees" class="price"><div class="wrap split"><div><div class="tag">${active?offer:t('Limited seats','نشستیں محدود ہیں')}</div><h2>${t('30 hours of live teaching','۳۰ گھنٹے کی براہِ راست تعلیم')}</h2><p>${t('Learn with Mufti Muhammad Ammar Misbahi, a specialist in Islamic jurisprudence. Practise wudu and salah, and bring questions beyond the day’s lesson.','متخصص فی الفقہ مفتی محمد عمار مصباحی سے وضو اور نماز کا عملی طریقہ سیکھیں اور درس سے ہٹ کر بھی اپنے دینی سوالات پوچھیں۔')}</p></div>
 <div class="bill"><h3>${fee}</h3>
 <div class="fee-selector" role="group" aria-label="${tr('Select class time|کلاس کا وقت منتخب کریں|कक्षा का समय चुनें')}">
@@ -87,6 +90,7 @@ ${admissionPanel()}<section class="wrap faq" id="faq"><div class="center"><h2>${
 <a href="https://www.facebook.com/share/1H5p4cc7bG/" target="_blank" rel="noopener noreferrer"><span class="fb">f</span><span><strong dir="ltr">Facebook</strong><bdi dir="ltr">Al Misbah Islamic Courses</bdi><em>${tr('Open Facebook|فیس بک پر دیکھیں|फ़ेसबुक पर देखें')}</em></span></a>
 </div></section></main>
 <dialog aria-labelledby="heading"></dialog><footer><div class="wrap row">${brand}<button id="privacy" class="under">${privacy}</button><a class="row" href="${contact}">${wa}${label} <bdi dir="ltr">+91 6307133237</bdi></a></div></footer><a class="btn float" aria-label="${label}" href="${contact}">${wa}</a>`
+delete root.dataset.offer
 document.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);document.querySelector('#lang').onchange=e=>{lang=e.target.value;render()}
 bindApplication()
 const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
@@ -95,10 +99,28 @@ menu.onclick=()=>toggleMenu(!nav.classList.contains('expanded'))
 nav.onclick=()=>toggleMenu(false)
 document.onkeydown=e=>{if(e.key==='Escape')toggleMenu(false)}
 const dialog=document.querySelector('dialog')
-function show(i){
+let pendingDialog=0
+async function show(i){
+ const request=++pendingDialog
+ let details
+ if(i!==-3){
+   try{details=await import('/stories.js?v=1')}
+   catch{
+     if(request!==pendingDialog||!dialog.isConnected)return
+     const retry=document.createElement('button')
+     retry.textContent=t('Retry','دوبارہ کوشش کریں','फिर कोशिश करें')
+     retry.onclick=()=>{dialog.close();show(i)}
+     dialog.replaceChildren(retry)
+     dialog.showModal()
+     return
+   }
+   if(request!==pendingDialog||!dialog.isConnected)return
+ }
+ const {lessons,policy,profile,study}=details||{}
+
  const bio=i===-2
  dialog.className=bio?'journey':''
- const item=topics[i],data=t(...(item?lessons[i]:policy))
+ const item=topics[i],data=details?t(...(item?lessons[i]:policy)):''
  const name=t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی','मुफ़्ती मुहम्मद अम्मार मिस्बाही')
  let title=privacy,body='',cover=''
  if(i===-3){
@@ -127,6 +149,7 @@ function show(i){
    body+=t(...study[i]).split('\n').map((x,j)=>'<h3>'+labels[j]+'</h3><p>'+x+'</p>').join('')
  }else body=(tr(notice)+'|'+data).split('|').map(x=>'<p>'+x+'</p>').join('')
  dialog.innerHTML=`<form method="dialog"><button aria-label="${t('Close','بند کریں','बंद करें')}">×</button></form>${cover}<section><h2 id="heading">${title}</h2>${body}<a class="btn" href="${item||bio?contact:'https://wa.me/916307133237'}">${wa}${label}</a></section>`
+ document.dispatchEvent(new Event('course-dialog-ready'))
  dialog.scrollTop=0
  dialog.showModal()
 }
