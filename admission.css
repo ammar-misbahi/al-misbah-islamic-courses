@@ -54,3 +54,6 @@
 #availability{padding:20px;text-align:center}
 
 .quote-change{display:grid;grid-template-columns:1fr 1fr;gap:10px;overflow-wrap:anywhere}.quote-change>*{padding:10px;border:1px solid var(--line);border-radius:10px}
+
+.account-choice{font-size:14px;line-height:1.6;overflow-wrap:anywhere;margin:0 0 18px;border-bottom:1px solid var(--line);padding:0 0 16px}
+.account-choice a{color:var(--accent);font-size:inherit}

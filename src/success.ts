@@ -1,7 +1,9 @@
+import {startLiveSettings,previewMode} from './live-settings';
 import {SUCCESS_STORAGE} from './shared';
 type Confirmation={id:string;fee:number;savings:number;batch:string;contact:string;lang:string;dark:boolean};
 let data:Confirmation|undefined;
-try{const value=JSON.parse(sessionStorage.getItem(SUCCESS_STORAGE)||'null');if(value&&typeof value.id==='string'&&typeof value.fee==='number'&&Number.isFinite(value.fee)&&value.fee>=0&&Number.isFinite(value.savings)&&value.savings>=0&&typeof value.batch==='string')data=value}catch{}
+if(previewMode)data={id:'—',fee:0,savings:0,batch:'Both',contact:'',dark:false,lang:new URLSearchParams(location.search).get('lang')||'en'};
+else try{const value=JSON.parse(sessionStorage.getItem(SUCCESS_STORAGE)||'null');if(value&&typeof value.id==='string'&&typeof value.fee==='number'&&Number.isFinite(value.fee)&&value.fee>=0&&Number.isFinite(value.savings)&&value.savings>=0&&typeof value.batch==='string')data=value}catch{}
 const receipt=document.querySelector<HTMLElement>('#receipt')!,missing=document.querySelector<HTMLElement>('#missing')!;
 if(!data){
  missing.hidden=false;
@@ -28,5 +30,8 @@ if(!data){
   const a=document.createElement('a');a.href=file;a.download='Al-Misbah-application.txt';a.click();
   window.setTimeout(()=>URL.revokeObjectURL(file),1000);
  };
- receipt.append(pay,save,back);receipt.hidden=false;setTimeout(()=>confetti.remove(),2600)
+ const another=el('a','back',t('New application','नया आवेदन','نئی درخواست')) as HTMLAnchorElement;
+ another.href='/admission/';receipt.append(pay,save,another,back);receipt.hidden=false;setTimeout(()=>confetti.remove(),2600)
 }
+
+startLiveSettings(()=>{});

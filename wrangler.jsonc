@@ -26,6 +26,8 @@
   "build": {
     "command": "npm run build"
   },
+  "durable_objects": {"bindings":[{"name":"CHAT","class_name":"CourseChat"}]},
+  "migrations": [{"tag":"chat-v1","new_sqlite_classes":["CourseChat"]}],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

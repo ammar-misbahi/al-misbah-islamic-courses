@@ -29,7 +29,7 @@ export function validatedSettings(input:Record<string,unknown>):SiteSettings{
  out.fee=normalizeFeeInput(out.fee);out.singleFee=normalizeFeeInput(out.singleFee);
  if(out.contact&&!validPhone(normalizePhone(out.contact)))throw Error('Use a WhatsApp phone number with country code');
  out.contact=normalizePhone(out.contact);
- const fields=new Set(editableSections.map(e=>e[0]));const copy=input.copy;out.copy={};if(copy&&typeof copy==='object'&&!Array.isArray(copy))for(const [key,value] of Object.entries(copy)){if(!fields.has(key.replace(/^(hi|ur)\./,''))&&!/^(hi|ur)\.(headline|description|announcement|teacherBio|startDate)$/.test(key)||typeof value!=='string'||value.length>4000)throw Error('Invalid website content');if(value.trim())out.copy[key]=value.trim()}
+ const fields=new Set(editableSections.map(e=>e[0]));const copy=input.copy;out.copy={};if(copy&&typeof copy==='object'&&!Array.isArray(copy))for(const [key,value] of Object.entries(copy)){if(!/^page\.(en|hi|ur)\.[a-z0-9-]{1,70}\.[a-z0-9]+-\d+$/.test(key)&&!fields.has(key.replace(/^(hi|ur)\./,''))&&!/^(hi|ur)\.(headline|description|announcement|teacherBio|startDate)$/.test(key)||typeof value!=='string'||value.length>4000)throw Error('Invalid website content');if(value.trim())out.copy[key]=value.trim()}
  return out;
 }
 // JSONB can reorder keys; compare canonical normalized values, not object insertion order.

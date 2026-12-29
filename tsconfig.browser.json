@@ -1,2 +1,2 @@
-{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noEmit":true,"skipLibCheck":true,"lib":["ES2022","DOM","DOM.Iterable"],"types":[]},"include":["src/admin.ts","src/public.ts","src/success.ts","src/shared.ts"]}
+{"compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noEmit":true,"skipLibCheck":true,"lib":["ES2022","DOM","DOM.Iterable"],"types":[]},"include":["src/chat-ui.ts","src/admin.ts","src/public.ts","src/success.ts","src/shared.ts"]}
 

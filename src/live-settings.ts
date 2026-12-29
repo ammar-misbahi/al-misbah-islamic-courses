@@ -21,6 +21,18 @@ function movePreview(anchor:string){
 }
 
 export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
+ let textLoaded=false,version=0;
+ const paint=(site?:PublicConfig)=>{
+  apply(site);
+  if(!site)return;
+  if(textLoaded||previewMode||Object.keys(site.copy||{}).some(key=>key.startsWith('page.'))){
+   textLoaded=true;
+   const rev=++version;
+   void import('./page-text').then(({renderText})=>{
+    if(rev===version)renderText(site.copy||{},previewMode);
+   });
+  }
+ };
  let active:AbortController|undefined;
  let lastFetch=0,revision:string|undefined;
  let timer=0,retries=0;
@@ -37,7 +49,8 @@ export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
   lastFetch=Date.now();
   let data:PublicConfig|undefined;
   try{
-   const response=await fetch('/api/settings',{cache:'no-store',signal:request.signal});
+   const slug=(location.pathname.split('/').filter(Boolean)[0]||'home').replace('.html','');
+   const response=await fetch('/api/settings',{cache:'no-store',signal:request.signal,headers:{'X-Course-Page':encodeURIComponent(slug)}});
    if(!response.ok)throw Error('Settings unavailable');
    const result=await response.json();
    if(typeof result?.ready!=='boolean')throw Error('Invalid settings');
@@ -55,13 +68,13 @@ export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
   }
   retries=data?.ready?0:Math.min(retries+1,4);
   schedule(retries?Math.min(60000,5000*2**(retries-1)):60000);
-  apply(data);
+  paint(data);
  }
  if(previewMode){
   if(new URLSearchParams(location.search).has('v'))refreshCover();
   window.addEventListener('message',event=>{
    if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='almisbah-editor')return;
-   apply({...event.data.settings,ready:true,country:'IN'});
+   paint({...event.data.settings,ready:true,country:'IN'});
    if(typeof event.data.anchor==='string')movePreview(event.data.anchor);
   });
   window.parent.postMessage({type:'almisbah-ready'},location.origin);

@@ -1,3 +1,6 @@
+import {account,studentSession,digest} from './account';
+import {upgrade,disconnect} from './chat-server';
+export {CourseChat} from './chat-server';
 import {available,slots,schedule,type Course} from './course';
 import type {ClientSession} from 'mongodb';
 import {createOwnerAuth,ensureAuthIndexes} from './auth';
@@ -5,8 +8,8 @@ import {MongoClient, MongoServerError, type Db, type Collection} from 'mongodb';
 import {neon} from '@neondatabase/serverless';
 import {readPublicSettings,readSiteSettings,writeSiteSettings} from './site-settings';
 import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,feeAt,scheduleQuote,due,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
-interface Env {ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
-type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
+interface Env {CHAT:DurableObjectNamespace;GOOGLE_CLIENT_ID?:string;ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
+type Student=Finance&{account?:string;guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
 type SettingDoc={_id:string;value:SiteSettings};
 type Issue={name:string;message:string};
 const cleanUri=(v:string|undefined)=>{let s=(v||'').trim().replace(/^(?:psql\s+|(?:MONGODB_URI|DATABASE_URL)\s*=\s*)/i,'').trim();if((s.startsWith("'")&&s.endsWith("'"))||(s.startsWith('"')&&s.endsWith('"')))s=s.slice(1,-1);return s.trim()};
@@ -80,23 +83,23 @@ function validJpeg(bytes:Uint8Array){
  return false;
 }
 
-async function availability(site:SiteSettings,db?:Db,session?:ClientSession){
+async function availability(site:SiteSettings,db?:Db,session?:ClientSession,excludeId?:string){
  const course={...site.course};
  for(const slot of slots){
   const limit=Number(slot==='Night'?course.nightLimit:course.afternoonLimit);
-  if(limit&&db&&await students(db).countDocuments({status:'approved',batch:{$in:[slot,'Both','Either']}},{session})>=limit)course[slot]='full';
+  if(limit&&db&&await students(db).countDocuments({...(excludeId?{_id:{$ne:excludeId}}:{}),status:'approved',batch:{$in:[slot,'Both','Either']}},{session})>=limit)course[slot]='full';
  }
  return {...site,course,admissionOpen:site.admissionOpen&&available(course,'Either')};
 }
 
 // Concurrent approvals write a common document before reading the roster.
 // MongoDB retries a conflicting transaction against the latest seat counts.
-async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,write:(session:ClientSession)=>Promise<T>){
+async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,studentId:string,write:(session:ClientSession)=>Promise<T>){
  const gate=db.collection<{_id:string;version:number}>('course_gate');
  await gate.updateOne({_id:'seats'},{$setOnInsert:{version:0}},{upsert:true});
  return client.withSession(session=>session.withTransaction(async()=>{
   await gate.updateOne({_id:'seats'},{$inc:{version:1}},{session});
-  const site=await availability(await getSettings(db,env),db,session);
+  const site=await availability(await getSettings(db,env),db,session,studentId);
   if(batch==='Either'||!available(site.course,batch))throw new ApiError(409,'Choose an available session before confirming the seat.');
   return write(session);
  }));
@@ -116,6 +119,8 @@ async function register(req:Request,db:Db,env:Env){
  const email=textField(f,'email',150,false);if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,'Invalid email address');
  const language=textField(f,'language'),batch=textField(f,'batch');
  if(!['Urdu','Hindi','English'].includes(language)||!['Afternoon','Night','Both','Either'].includes(batch))throw new ApiError(400,'Invalid selection');
+ const identity=await studentSession(req,db);
+ if((f.get('account')||'')!==(identity?.account||''))throw new ApiError(409,'Your signed-in account changed. Check the account before submitting again.');
  const operation=String(f.get('operationId')||'');
  if(operation&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(operation))throw new ApiError(400,'Invalid application attempt');
  const id=operation?await attemptKey(operation):crypto.randomUUID();
@@ -123,7 +128,7 @@ async function register(req:Request,db:Db,env:Env){
  async function replay(){
   const existing=await students(db).findOne({_id:id});
   if(!existing)return null;
-  if(!operation||existing.requestFingerprint!==requestFingerprint)throw new ApiError(409,'Application already recorded. Contact the teacher before trying again.');
+  if(!operation||existing.account!==identity?.account||existing.requestFingerprint!==requestFingerprint)throw new ApiError(409,'Application already recorded. Contact the teacher before trying again.');
   const fee=Number(f.get('quotedFee'));
   return json({id,studentCode:existing.studentCode,status:existing.status,batch,fee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,fee,site.course)},201);
  }
@@ -131,7 +136,7 @@ async function register(req:Request,db:Db,env:Env){
  if(!site.admissionOpen||!available((await availability(site,db)).course,batch))throw new ApiError(409,'This session is unavailable. Please check another session or contact the teacher.');
  const quotedSchedule=f.get('quotedSchedule');
  if(quotedSchedule!==null&&quotedSchedule!==scheduleQuote(site))throw new ApiError(409,'The schedule has changed. Check the revised details before applying.');
- const now=new Date(),currentFee=feeAt(site,now,batch);const quotedFee=f.get('quotedFee');if((typeof quotedFee!=='string'||!/^\d{1,7}$/.test(quotedFee)||Number(quotedFee)!==currentFee))throw new ApiError(409,'The course fee has changed. Review the updated fee and submit again.');const doc:Student={_id:id,requestFingerprint,student:textField(f,'student'),age,guardian:age==='Under 18'?textField(f,'guardian'):'',mobile,city:textField(f,'city'),education:textField(f,'education'),language,batch,email,consent,guardianConsent,privacyVersion:'2026-12-29-v2',fee:currentFee,discount:0,receipts:[],status:'pending',createdAt:now,updatedAt:now};
+ const now=new Date(),currentFee=feeAt(site,now,batch);const quotedFee=f.get('quotedFee');if((typeof quotedFee!=='string'||!/^\d{1,7}$/.test(quotedFee)||Number(quotedFee)!==currentFee))throw new ApiError(409,'The course fee has changed. Review the updated fee and submit again.');const doc:Student={_id:id,...(identity?{account:identity.account}:{}),requestFingerprint,student:textField(f,'student'),age,guardian:age==='Under 18'?textField(f,'guardian'):'',mobile,city:textField(f,'city'),education:textField(f,'education'),language,batch,email,consent,guardianConsent,privacyVersion:'2026-12-29-v2',fee:currentFee,discount:0,receipts:[],status:'pending',createdAt:now,updatedAt:now};
  doc.studentCode=studentCode(doc.student,id);
  const confirmation={id,studentCode:doc.studentCode,status:'pending',batch,fee:doc.fee!,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,doc.fee!,site.course)};
  let sql:ReturnType<typeof pg>;try{sql=await ensurePhotos(env)}catch(e){console.error('Neon photo storage initialization failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Photo storage is temporarily unavailable. Please retry.')}
@@ -167,6 +172,12 @@ async function api(req:Request,env:Env){
  if(method!=='GET'&&req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid request origin');
  env=normalizeEnv(env);
  const issues=configIssues(env),ready=issues.length===0;
+ const socket=path==='/api/chat/socket/'||path==='/api/chat/socket';
+ if(socket){
+  if(req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid chat origin');
+  if(method!=='GET'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket'||url.searchParams.get('EIO')!=='4'||url.searchParams.get('transport')!=='websocket')throw new ApiError(400,'WebSocket transport required.');
+  if(!req.headers.has('Cookie'))throw new ApiError(401,'Sign in to chat.');
+ }
  if(path==='/api/health'&&method==='GET')return json({ready,issues,auth:'better-auth',authIndexRevision:2,dashboardVersion:23,pricingRevision:2,successRevision:2,feeCardRevision:3,roadmapRevision:1,paymentRevision:2,responsiveRevision:1,dialogRevision:1,storageRevision:2,settingsStorageRevision:1,chartRevision:2,settingsSyncRevision:1,passwordRevision:1,adminRoutesRevision:1,seoRevision:1});
  if(path.startsWith('/api/auth/'))throw new ApiError(404,'Not found');
  if(path.startsWith('/api/admin/')&&path!=='/api/admin/login'&&!req.headers.get('Cookie'))throw new ApiError(401,'Please sign in');
@@ -179,6 +190,10 @@ async function api(req:Request,env:Env){
   });
   const roster=site.course?.afternoonLimit||site.course?.nightLimit?await connect(env):undefined;
   const live=await availability(site,roster?.db('al_misbah')).finally(()=>roster?.close());
+  const slug=req.headers.get('X-Course-Page');
+  if(slug){
+   site.copy=Object.fromEntries(Object.entries(site.copy||{}).filter(([key])=>!key.startsWith('page.')||key.split('.')[2]===slug));
+  }
   return json({...site,activeCourse:live.course,accepting:live.admissionOpen,ready:true,country:typeof req.cf?.country==='string'?req.cf.country:'IN'});
  }
  env={...env,SESSION_SECRET:await resilientSession(env)};
@@ -191,8 +206,21 @@ async function api(req:Request,env:Env){
    if(!pic)throw new ApiError(404,'No custom image');
    return new Response(Uint8Array.from((String(pic.hex).match(/.{2}/g)||[]).map(n=>parseInt(n,16))),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
+  if(path==='/api/account/status'&&method==='GET'){
+   const identity=await studentSession(req,db);
+   return json(identity?{account:identity.account,email:identity.email}:{});
+  }
+  if(path==='/api/account'){
+   if(method==='POST')await throttle(db,req,env,'google',25,600000);
+   return await account(req,db,env.GOOGLE_CLIENT_ID?.trim(),id=>disconnect(env.CHAT,id));
+  }
+  if(socket&&url.searchParams.get('role')!=='admin'){
+   const login=await studentSession(req,db);
+   if(!login)throw new ApiError(401,'Sign in with Google.');
+   return await upgrade(env.CHAT,{admin:false,session:login._id,id:login.account,email:login.email,name:login.name,expires:login.expiresAt.getTime()});
+  }
   if(path==='/api/register'&&method==='POST')return await register(req,db,env);
-  if(!path.startsWith('/api/admin/'))throw new ApiError(404,'Not found');
+  if(!socket&&!path.startsWith('/api/admin/'))throw new ApiError(404,'Not found');
   if(path==='/api/admin/login'&&method==='POST'){
    await throttle(db,req,env,'login-v2',6,15*60000);
    const v=await req.json() as {email?:string;password?:string};
@@ -208,7 +236,12 @@ async function api(req:Request,env:Env){
   const ownerAuth=createOwnerAuth(db,client,env.ADMIN_EMAIL!,env.SESSION_SECRET!,url.origin);
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
-  if(path==='/api/admin/logout'&&method==='POST'){const response=await ownerAuth.api.signOut({headers:req.headers,asResponse:true});response.headers.set('Cache-Control','no-store');return response}
+  if(path==='/api/admin/chat'&&method==='GET')return json({ok:true});
+  if(socket)return await upgrade(env.CHAT,{admin:true,session:await digest(session.session.id),id:'owner',email:'',name:'Teacher',expires:new Date(session.session.expiresAt).getTime()});
+  if(path==='/api/admin/logout'&&method==='POST'){
+   const response=await ownerAuth.api.signOut({headers:req.headers,asResponse:true});
+   if(env.CHAT)await disconnect(env.CHAT,await digest(session.session.id));
+   response.headers.set('Cache-Control','no-store');return response}
   if(path==='/api/admin/setup'&&method==='POST'){
    try{await setup(db,env);console.info('Admin database setup completed');return json({ok:true})}catch(e){console.error('Database initialization failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Database initialization failed. Verify Neon DATABASE_URL and MongoDB read/write permissions.')}
   }
@@ -246,12 +279,12 @@ async function api(req:Request,env:Env){
    if(status==='due')Object.assign(filter,unpaid);
    if(status==='link-pending'){filter.status='approved';filter.linkSentAt=null}
    if(q){const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');filter.$or=['student','mobile','city','email','_id','studentCode'].map(k=>({[k]:{$regex:escaped,$options:'i'}}));const codeSuffix=q.match(/-([a-f0-9]{10})$/i);if(codeSuffix)(filter.$or as unknown[]).push({_id:{$regex:codeSuffix[1]+'$',$options:'i'}})}
-   const s=students(db);const [total,items]=await Promise.all([s.countDocuments(filter),s.find(filter,{projection:{requestFingerprint:0}}).sort({createdAt:-1,_id:1}).skip((page-1)*50).limit(50).toArray()]);return json({items:items.map(x=>({...x,studentCode:x.studentCode||studentCode(x.student,x._id)})),total,page});
+   const s=students(db);const [total,items]=await Promise.all([s.countDocuments(filter),s.find(filter,{projection:{requestFingerprint:0,account:0}}).sort({createdAt:-1,_id:1}).skip((page-1)*50).limit(50).toArray()]);return json({items:items.map(x=>({...x,studentCode:x.studentCode||studentCode(x.student,x._id)})),total,page});
   }
   if(path==='/api/admin/export-log'&&method==='POST'){
    const {purpose,count,detailed,format}=await req.json() as Record<string,unknown>;
    if(typeof purpose!=='string'||!purpose.trim()||purpose.length>240||typeof count!=='number'||!Number.isSafeInteger(count)||count<1||
-      typeof detailed!=='boolean'||typeof format!=='string'||!['csv','excel','word','pdf'].includes(format))throw new ApiError(400,'Check export scope and purpose.');
+      typeof detailed!=='boolean'||typeof format!=='string'||!['csv','excel','word','pdf','print'].includes(format))throw new ApiError(400,'Check export scope and purpose.');
    await db.collection('export_log').insertOne({at:new Date(),purpose:purpose.trim(),count,detailed,format});
    return json({ok:true});
   }
@@ -289,7 +322,7 @@ async function api(req:Request,env:Env){
    else if(v.action==='finalize'){if(!canFinalize({...student,fee,discount,receipts}))throw new ApiError(400,'Clear the balance before finalizing.');paymentFinalizedAt=new Date();}
    else throw new ApiError(400,'Unknown finance action');
    const write=(session?:ClientSession)=>s.updateOne({_id:student._id,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}},{$set:{fee,discount,receipts,batch,...(paymentFinalizedAt?{paymentFinalizedAt}:{}),updatedAt:new Date()}},{session});
-   const r=student.status==='approved'&&batch!==student.batch?await assignSeat(client,db,env,batch,write):await write();
+   const r=student.status==='approved'&&batch!==student.batch?await assignSeat(client,db,env,batch,student._id,write):await write();
    if(!r.matchedCount)throw new ApiError(409,'Record changed. Refresh and retry.');return json({ok:true});
   }
   const m=path.match(/^\/api\/admin\/students\/([^/]+)(\/photo)?$/);
@@ -360,7 +393,7 @@ async function api(req:Request,env:Env){
      note=current.status+' → '+v.status+(reason?' · '+reason:'')+(v.status==='rejected'&&received(current)>0?' · Settlement confirmed':'');
     }
     const write=(session?:ClientSession)=>students(db).updateOne({_id:id,updatedAt:current.updatedAt},{$set:{...changes,updatedAt:at},$push:{changes:{at,note}}},{session});
-    const r=changes.status==='approved'&&current.status!=='approved'?await assignSeat(client,db,env,current.batch,write):await write();
+    const r=changes.status==='approved'&&current.status!=='approved'?await assignSeat(client,db,env,current.batch,current._id,write):await write();
     if(!r.matchedCount)throw new ApiError(409,'Record changed. Reload the student first.');
     return json({ok:true});
    }

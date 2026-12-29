@@ -6,7 +6,7 @@ await mkdir('dist/admin',{recursive:true});
 // Public assets only. Never publish an entire source directory or every
 // matching file extension. Git ignores do not restrict local deployments.
 const publicFiles=[
- 'ads.txt','robots.txt','sitemap.xml','design.css','seo-pages.css',
+ 'chat.css','ads.txt','robots.txt','sitemap.xml','design.css','seo-pages.css',
  'al-misbah-admission-banner.jpg','al-misbah-ammar.jpg','al-misbah-quran.jpg',
  'al-misbah-favicon-dark.png','al-misbah-favicon-dark.svg','al-misbah-favicon.png',
  'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-480.webp','cover.avif',
@@ -24,7 +24,7 @@ for(const stylesheet of ['admission.css','public-layout.css'])await appendFile('
 for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/privacy.ts','src/legacy/pages.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
 await build({stdin:{contents:source.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
-await build({entryPoints:['src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
+await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
 const base=await readFile('index.html','utf8');
@@ -71,3 +71,20 @@ for(const [slug,title] of Object.entries(pages)){
 await writeFile('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls.join('\n')+'</urlset>');
 await writeFile('dist/_headers','/admin/*\n  X-Robots-Tag: noindex, nofollow\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: default-src \'self\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' blob:; frame-ancestors \'none\'\n');
 
+
+for(const route of ['chat','admin/chat']){
+ await mkdir('dist/'+route,{recursive:true});
+ await writeFile('dist/'+route+'/index.html',`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private chat | Al Misbah</title><link rel="icon" href="/al-misbah-favicon.png">
+<link rel="stylesheet" href="/chat.css"><script type="module" src="/chat-ui.js"></script></head>
+<body><main id="chat"><p role="status">Opening Al Misbah…</p></main></body></html>`);
+}
+await appendFile('dist/_headers',`/chat/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  X-Content-Type-Options: nosniff
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'
+`);

@@ -101,10 +101,10 @@ if(!reuse){
  root.innerHTML=`
  <a class="skip-course" href="#top">${tr('Skip to content|اصل مواد پر جائیں|मुख्य भाग पर जाएँ')}</a>
  <header><div class="wrap row">${brand}
- <nav id="mainNav">${links(['home','course','teacher','fees','join'])}<div class="mobile-links">${links(['schedule','syllabus','faq','contact','admission'])}</div></nav>
+ <nav id="mainNav">${links(['home','course','teacher','fees','join','chat'])}<div class="mobile-links">${links(['schedule','syllabus','faq','contact','admission'])}</div></nav>
  <div class="actions"><button id="menu" aria-controls="mainNav" aria-expanded="false" aria-label="${tr('Menu|مینو|मेन्यू')}">☰</button><select dir="ltr" id="lang" aria-label="English / हिन्दी / اردو">${[['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([k,l])=>`<option value="${k}" ${lang===k?'selected':''}>${l}</option>`).join('')}</select><button id="theme" aria-label="${themeLabel()}" aria-pressed="${dark}">${themeGlyph()}</button>${applyLink}</div></div></header>
  <main id="top" tabindex="-1">${body}</main>
- <dialog aria-labelledby="heading"></dialog><footer><div class="wrap row">${brand}<div class="footlinks">${links(["course","teacher","schedule","syllabus","fees","admission","join","faq","contact","policies","privacy"])}</div><button id="privacy" class="under quick-privacy">${tr("Privacy summary|رازداری کا خلاصہ|गोपनीयता सार")}</button><a class="row" href="${contact}">${wa}${label} <bdi dir="ltr">+91 6307133237</bdi></a></div></footer><a class="btn float" href="${contact}" aria-label="${label}">${wa}</a>`
+ <dialog aria-labelledby="heading"></dialog><footer><div class="wrap row">${brand}<div class="footlinks">${links(["course","teacher","schedule","syllabus","fees","admission","join","faq","contact","chat","policies","privacy"])}</div><button id="privacy" class="under quick-privacy">${tr("Privacy summary|رازداری کا خلاصہ|गोपनीयता सार")}</button><a class="row" href="${contact}">${wa}${label} <bdi dir="ltr">+91 6307133237</bdi></a></div></footer><a class="btn float" href="${contact}" aria-label="${label}">${wa}</a>`
 }
 delete root.dataset.offer
 document.querySelectorAll('details').forEach((d,i)=>{if(i<opened.length)d.open=opened[i]});document.querySelector('#lang').onchange=e=>{lang=e.target.value;if(requestedLang){const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u)}render();document.querySelector('#lang').focus({preventScroll:true})}

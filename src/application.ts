@@ -22,6 +22,45 @@ function applySettings(){
  updatePlanPrice();
 }
 let configLoaded=false;
+let identity='';
+async function showAccount(form:HTMLFormElement){
+ if(previewMode)return;
+ const box=el('div','account-choice');
+ form.before(box);
+ const link=document.createElement('a');
+ link.className='under';
+ link.href='/chat/?next=admission';
+ link.textContent=locale('Sign in with Google to save this application (optional)','आवेदन सेव करने के लिए Google लॉगिन (वैकल्पिक)','درخواست محفوظ کرنے کے لیے اختیاری گوگل لاگ ان');
+ box.append(link);
+ async function refreshIdentity(){
+  if(!form.isConnected)return;
+  try{
+   const response=await fetch('/api/account/status',{cache:'no-store'});
+   if(!response.ok)throw Error();
+   const info=await response.json();
+   if(!form.isConnected)return;
+   identity=info.account||'';
+   if(identity){
+    link.href='/chat/';
+    link.textContent=locale('My applications','मेरे आवेदन','میری درخواستیں');
+    box.replaceChildren(locale('Saving to ','खाते में सेव होगा · ','اکاؤنٹ میں محفوظ ہوگا · ')+info.email+' · ',link);
+   }else{
+    link.href='/chat/?next=admission';
+    link.textContent=locale('Optional Google sign-in to save this application','आवेदन सेव करने के लिए वैकल्पिक Google लॉगिन','درخواست محفوظ کرنے کے لیے اختیاری گوگل لاگ ان');
+    box.replaceChildren(link);
+   }
+  }catch{box.textContent=locale('Account unavailable. Guest applications remain open.','खाते की जानकारी उपलब्ध नहीं है।','اکاؤنٹ دستیاب نہیں۔')}
+ }
+ link.addEventListener('click',()=>{
+  // Keep a filled application in its tab while sign-in happens separately.
+  if(form.querySelector<HTMLInputElement>('#student')?.value||selectedPhoto()){
+   link.target='_blank';link.rel='noopener';link.href='/chat/';
+  }
+ });
+ form.addEventListener('account-check',refreshIdentity);
+ await refreshIdentity();
+}
+window.addEventListener('focus',()=>$('#apply')?.dispatchEvent(new Event('account-check')));
 let attemptId='',lastPayload='',lastPhoto:Blob|undefined;
 let reviewActive=false;
 async function confirmApplication(form:HTMLFormElement,total:number){
@@ -144,7 +183,7 @@ function enhance(){
  const form=$<HTMLFormElement>('#apply');if(!form)return;
  if(form.dataset.enhanced){return}
  phoneObserver?.disconnect();
- form.dataset.enhanced='1';
+ form.dataset.enhanced='1';void showAccount(form);
  const batch=$<HTMLSelectElement>('#batch');if(batch){
   const row=batch.closest('label');
   if(row)row.parentElement?.prepend(row);
@@ -211,7 +250,7 @@ function enhance(){
  const plan=()=>feePlans[Number($('#batch') instanceof HTMLSelectElement?$<HTMLSelectElement>('#batch')!.value:'0')];
  const fee=feeAt(config,new Date(),plan()),version=scheduleQuote(config);
  const details=(site:Config,amount:number)=>[site.startDate,schedule(site.course),site.copy?.scheduleTime,site.copy?.sessionDetails,'₹'+amount].filter(Boolean).join(' · ');
- const previous=details(config,fee);
+ const previous=details(config,fee),reviewAccount=identity;
  const compare=()=>{
   if(!config)return;
   const target=$('#applicationStatus')!;
@@ -220,16 +259,18 @@ function enhance(){
   target.replaceChildren(locale('Review updated details before confirming.','नई जानकारी जाँचें।','نئی تفصیل دیکھیں۔'),table);
  };
  if(!await confirmApplication(form,fee)||!form.isConnected)return;
+ if(reviewAccount!==identity){$('#applicationStatus')!.textContent=locale('Account changed. Review again.','खाता बदला है। फिर जाँचें।','اکاؤنٹ بدل گیا، دوبارہ دیکھیں۔');return}
  if(!config?.ready||!planAllowed()||fee!==feeAt(config,new Date(),plan())||version!==scheduleQuote(config)){
   compare();return;
  }
  submitting=true;updateState();
  try{
   const f=new FormData();for(const id of ['student','age','guardian','mobile','city','education','language','batch','email','permission','agree']){const n=$<HTMLInputElement|HTMLSelectElement>('#'+id);if(!n||n.disabled)continue;let value=n.value;if(id==='mobile')value=parse()?.number||'';if(id==='age')value=['Under 18','18 or older'][Number(value)];if(id==='language')value=['Urdu','Hindi','English'][Number(value)];if(id==='batch')value=['Afternoon','Night','Both'][Number(value)];if(n instanceof HTMLInputElement&&n.type==='checkbox')value=String(n.checked);f.set(id,value)}
+  if(reviewAccount)f.set('account',reviewAccount);
   f.set('quotedSchedule',version);f.set('quotedFee',String(feeAt(config!,new Date(),String(f.get('batch')))));const payload=JSON.stringify([...f.entries()]);
   if(payload!==lastPayload||lastPhoto!==photo){attemptId=crypto.randomUUID();lastPayload=payload;lastPhoto=photo}
   f.set('operationId',attemptId);f.set('photo',photo,'profile.jpg');const r=await fetch('/api/register',{method:'POST',body:f});const result=await r.json().catch(()=>({error:locale('Could not confirm the application. Check with the organiser before retrying.','आवेदन की पुष्टि नहीं हुई। दोबारा भेजने से पहले आयोजक से संपर्क करें।','درخواست کی تصدیق نہیں ہوئی۔ دوبارہ بھیجنے سے پہلے منتظم سے رابطہ کریں۔')}));if(r.status===409){
-   await refresh();submitting=false;updateState();
+   form.dispatchEvent(new Event('account-check'));await refresh();submitting=false;updateState();
    if(config&&(version!==scheduleQuote(config)||fee!==feeAt(config,new Date(),plan()))){compare();return}
   }if(r.status!==201||typeof result.id!=='string')throw Error(result.error||'Submission failed. Please retry.');registrationId=typeof result.studentCode==='string'?result.studentCode:result.id;const confirmedBatch=typeof result.batch==='string'?result.batch:String(f.get('batch'));const confirmedFee=typeof result.fee==='number'?result.fee:feeAt(config!,new Date(),confirmedBatch);confirmation={fee:confirmedFee,batch:confirmedBatch,savings:typeof result.savings==='number'?result.savings:savingsFor(confirmedBatch,confirmedFee)};lastPayload='';lastPhoto=undefined;clearPhoto();updateState();$('#review')?.focus();
   try{sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,...confirmation,contact:config?.contact||'916307133237',lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));location.replace('/application-success/')}catch{/* Retain inline confirmation if session storage is unavailable. */}

@@ -8,9 +8,19 @@ const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new 
 
 export function applyPublicContent(input:SiteSettings){
  const lang=document.documentElement.lang;
+ if(lang==='en')$('#translation-hint')?.remove();
  const c={...input,copy:{...input.copy}};
  if(lang==='hi'||lang==='ur'){
   const prefix=lang+'.';
+  const fallbackKeys=['headline','description','announcement','teacherBio','startDate'] as const;
+  const untranslated=fallbackKeys.some(key=>input[key]&&!c.copy[prefix+key])||
+   Object.keys(input.copy||{}).some(key=>!key.includes('.')&&!c.copy[prefix+key]&&editableSections.some(([k,,,selector])=>key===k&&$(selector)));
+  let hint=$('#translation-hint');
+  if(untranslated&&!hint){
+   hint=document.createElement('small');hint.id='translation-hint';hint.className='translation-hint';
+   hint.textContent=lang==='hi'?'कुछ जानकारी मूल भाषा में है।':'کچھ معلومات اصل زبان میں ہیں۔';
+   $('main')?.prepend(hint);
+  }else if(!untranslated)hint?.remove();
   for(const [k,v] of Object.entries(c.copy)){
    if(k.startsWith(prefix))c.copy[k.slice(prefix.length)]=v;
   }

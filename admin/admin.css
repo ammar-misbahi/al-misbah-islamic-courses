@@ -13,7 +13,7 @@ html,body,#admin{max-width:100%;min-width:0}.shell,.main,#view,.panel,.card,.edi
 @media(max-width:650px){.toolbar input,.toolbar select{flex:1 1 100%;width:100%!important;max-width:100%}.toolbar .segmented{flex:1;justify-content:center}.toolbar #applyFilter,.toolbar #export{flex:1}.student-table{overflow:visible}.student-table table,.student-table tbody{display:block}.student-table thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}.student-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:12px;margin:10px 0;border:1px solid var(--border);border-radius:12px;background:#fff}.student-table td{padding:0;border:0;white-space:normal;min-width:0;font-size:13px}.student-table td[data-label]::before{content:attr(data-label);display:block;color:var(--muted);font-size:11px;margin-bottom:4px}.student-table .student-name,.student-table .student-action{grid-column:1/-1}.student-table .student-name{padding-bottom:10px;border-bottom:1px solid var(--border)}.student-action .btn{flex:1;min-height:40px}.student-identity .avatar{height:46px;width:46px;flex-basis:46px}.student-identity strong{font-size:15px}.student-grid{gap:10px}.student-body{padding:12px}.student-meta{flex-wrap:wrap;gap:7px}.student-cover{height:105px}.student-cover .avatar{width:74px;height:74px;flex-basis:74px}dialog{width:min(94vw,600px);max-height:90dvh;padding:18px;margin:auto;overflow:auto}dialog .btn{min-height:42px;max-width:100%;white-space:normal}dialog .profile{gap:15px}dialog dl{grid-template-columns:minmax(75px,0.8fr) minmax(0,1.2fr)}.receipt-row{flex-wrap:wrap}.revenue-chart{height:210px;padding:9px 0;gap:5px}.bar-track{height:140px}.bar-col{font-size:10px}.bar-col strong{font-size:9px}.fee-preview{padding:12px}.student-table .pill,.student-table .payment-state{font-size:11px}.sidebar-actions a{display:none}}
 @media(max-width:350px){.main{padding:12px 8px}.panel{padding:10px}.student-grid{grid-template-columns:1fr}.payment-totals{gap:5px}.payment-totals>div{padding:9px 5px}.payment-chart-row{gap:7px;grid-template-columns:65px minmax(0,1fr) 28px}}
 
-@media(max-width:650px){.sidebar .nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible;gap:3px;padding:0}.sidebar .nav button{white-space:normal;padding:7px 2px;line-height:1.2;font-size:11px;min-height:44px;text-align:center}.finance-stats .card:last-child{grid-column:1/-1}}
+@media(max-width:650px){.sidebar .nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;gap:3px;padding:0}.sidebar .nav button{white-space:normal;padding:7px 2px;line-height:1.2;font-size:11px;min-height:44px;text-align:center}.finance-stats .card:last-child{grid-column:1/-1}}
 
 /* Al Misbah branded, keyboard-accessible confirmation dialogs */
 dialog.confirm-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:28px;border:1px solid #dce9e0;border-radius:19px;background:#fff;color:#172e28;box-shadow:0 24px 90px #102d2347;overflow:auto}
@@ -143,3 +143,20 @@ dialog details{margin-block:14px;overflow-wrap:anywhere}dialog summary{cursor:po
  .history-filter label{flex-basis:100%;max-width:none}
  .history-filter input,.history-filter select,.export-review input,.export-review select{font-size:16px;width:100%}
 }
+
+.sidebar .nav-chat{display:flex;align-items:center;color:#eed29d;font-size:14px;font-weight:650;text-decoration:none;padding:13px 14px;border-radius:8px}
+.sidebar .nav-chat:is(:hover,:focus-visible){background:#ffffff17}
+@media(max-width:1000px){.sidebar .nav-chat{padding:10px 13px;font-size:12px;min-height:40px}}
+@media(max-width:650px){.sidebar .nav-chat{padding:7px 2px;min-height:44px;font-size:11px;justify-content:center}}
+@media(max-width:440px){.sidebar .nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.text-studio{width:100%;min-width:0;padding:0 14px 12px;background:white;color:#103931;box-sizing:border-box}
+.text-studio .pick-tools{display:flex;gap:12px;align-items:end;justify-content:space-between;flex-wrap:wrap}
+.text-studio .pick-tools label{flex:1;min-width:150px}
+.text-studio label{display:grid;gap:3px;font-size:12px;font-weight:650;margin:5px 0;min-width:0}
+.text-studio :is(select,textarea){width:100%;min-width:0;max-width:100%;margin:0;font:inherit;font-size:14px;font-weight:400;border:1px solid #cddbd5;border-radius:8px;background:#fafbf9;padding:8px}
+.text-studio section p,.text-studio span{font-size:12px;line-height:1.5;color:#536862;margin:6px 0}
+.text-studio [aria-pressed=true]{background:#103931;color:white}
+.text-studio:has([aria-pressed=true])+#sitePreview{height:clamp(300px,48vh,640px)}
+.preview-panel:has(.text-studio [aria-pressed=true]){max-height:95vh;overflow:auto;align-content:start;grid-template-columns:minmax(0,1fr)}
+@media(max-width:800px){.editor-layout:has(.text-studio [aria-pressed=true]) .preview-panel{order:-1}.text-studio .pick-tools{gap:4px}.preview-panel{min-width:0;width:100%}}

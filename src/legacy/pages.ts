@@ -1,5 +1,6 @@
 // URL keys are shared by the static renderer and language switches.
 const routes={
+ chat:['/chat/','Chat|چیٹ|चैट'],
  home:['/','Home|صفحہ اول|होम'],
  course:['/islamic-foundation-course/','Course|کورس|कोर्स'],
  teacher:['/about-mufti-muhammad-ammar-misbahi/','Teacher|استاد|उस्ताद'],
@@ -16,7 +17,7 @@ const routes={
 function pageLayout({contact,zoom,topics,parts:p}){
  const path=location.pathname.replace(/\/?$/,'/')
  const key=Object.keys(routes).find(k=>routes[k][0]===path)||'missing'
- const edit=key==='home'&&location.search.includes('editorPreview')
+ const edit=key==='home'&&location.search.includes('editorPreview')&&!location.search.includes('pageText')
  const link=(k,cls='',label='')=>`<a href="${routes[k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
  const links=keys=>keys.map(k=>link(k)).join('')
  const applyLink=link('admission','btn apply-link')
