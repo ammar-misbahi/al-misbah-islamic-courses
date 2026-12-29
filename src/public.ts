@@ -1,7 +1,7 @@
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {editableSections,feeAt,feeQuote,savingsFor,SUCCESS_STORAGE,type SiteSettings} from './shared';
-import {getCountries,getCountryCallingCode,parsePhoneNumberFromString,type CountryCode} from 'libphonenumber-js';
-import {compress} from './photo';
+import type {CountryCode} from 'libphonenumber-js';
+
 type Config=SiteSettings&{ready:boolean;country?:string};
 let country:CountryCode='IN',countryChosen=false,editorReceived=false;const previewMode=window.parent!==window&&new URLSearchParams(location.search).has('editorPreview');const originals=new WeakMap<Element,{html:string;value:string}>();
 const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new WeakMap<HTMLElement,string>();
@@ -11,14 +11,14 @@ const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>
 const locale=(en:string,hi:string,ur:string)=>document.documentElement.lang==='hi'?hi:document.documentElement.lang==='ur'?ur:en;
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
 
-let heroNode:HTMLImageElement|null=null,heroRequest=0;
-function loadHero(force=false){
- const hero=$<HTMLImageElement>('.campus>img');if(!config?.ready||!hero||(!force&&hero===heroNode))return;
- heroNode=hero;const request=++heroRequest;if(!hero.dataset.originalSrc)hero.dataset.originalSrc=hero.getAttribute('src')||'/ashrafia.webp';
- const image=new Image();image.onload=()=>{if(request===heroRequest&&hero.isConnected)hero.src=image.src};image.onerror=()=>{if(request===heroRequest&&hero.isConnected)hero.src=hero.dataset.originalSrc!};image.src='/api/hero-image?v='+Date.now();
+function refreshCover(){
+ const hero=$<HTMLImageElement>('.campus>img');
+ if(!hero)return;
+ const version=Date.now();
+ hero.srcset=`/cover-480.webp?update=${version} 480w, /ashrafia.webp?cover=1&update=${version} 864w`;
 }
 function applySettings(){
- if(!config)return;const c=config;loadHero();
+ if(!config)return;const c=config;
  function set(sel:string,value:string|undefined){
   const n=$(sel);if(!n)return;let original=originals.get(n);if(!original){original={html:n.innerHTML,value:''};originals.set(n,original)}
   const next=value||'';if(next===original.value)return;
@@ -84,19 +84,55 @@ function enhance(){
   document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.onclick=()=>{const plan=b.dataset.feePlan as FeePlan;if(feePlans.includes(plan))choose(plan)});
   const apply=$<HTMLAnchorElement>('#selectFeePlan');if(apply)apply.onclick=()=>choose(selectedPlan);
  }
- const mobile=$<HTMLInputElement>('#mobile')!;const phoneBox=el('div','country-phone');const select=document.createElement('select');select.id='countryCode';select.setAttribute('aria-label',locale('Country calling code','देश का कोड','ملکی کوڈ'));const names=new Intl.DisplayNames([document.documentElement.lang||'en'],{type:'region'});for(const code of getCountries().sort((a,b)=>(names.of(a)||a).localeCompare(names.of(b)||b))){const option=document.createElement('option');option.value=code;option.textContent=(names.of(code)||code)+' +'+getCountryCallingCode(code);select.append(option)}select.value=country;mobile.before(phoneBox);phoneBox.append(select,mobile);mobile.dir='ltr';mobile.maxLength=25;mobile.autocomplete='tel-national';
- const parse=()=>parsePhoneNumberFromString(mobile.value,select.value as CountryCode);
- const validate=()=>{const p=parse();mobile.setCustomValidity(p?.isValid()?'':locale('Enter a valid mobile number.','सही मोबाइल नंबर लिखें।','درست موبائل نمبر لکھیں۔'));};
- mobile.addEventListener('input',()=>{if(mobile.value.startsWith('+')){const p=parse();if(p?.country){country=p.country;countryChosen=true;select.value=country}}validate()});select.onchange=()=>{country=select.value as CountryCode;countryChosen=true;validate()};validate();
+ const mobile=$<HTMLInputElement>('#mobile')!;const phoneBox=el('div','country-phone');const select=document.createElement('select');select.id='countryCode';select.setAttribute('aria-label',locale('Country calling code','देश का कोड','ملکی کوڈ'));select.append(new Option(country,country));
+ select.value=country;mobile.before(phoneBox);phoneBox.append(select,mobile);mobile.dir='ltr';mobile.maxLength=25;mobile.autocomplete='tel-national';
+ let phone:typeof import('libphonenumber-js')|undefined;
+ let loading:Promise<boolean>|undefined;
+ const parse=()=>phone?.parsePhoneNumberFromString(mobile.value,select.value as CountryCode);
+ const validate=()=>{if(!phone)return;const p=parse();mobile.setCustomValidity(p?.isValid()?'':locale('Enter a valid mobile number.','सही मोबाइल नंबर लिखें।','درست موبائل نمبر لکھیں۔'));};
 
+ const onPhoneInput=()=>{
+   if(mobile.value.startsWith('+')){
+     const p=parse();
+     if(p?.country){country=p.country;countryChosen=true;select.value=country}
+   }
+   validate();
+ };
+ function loadPhone(){
+   if(!loading)loading=import('libphonenumber-js').then(lib=>{
+     const {getCountries,getCountryCallingCode}=lib;
+     select.replaceChildren();
+     const names=new Intl.DisplayNames([document.documentElement.lang||'en'],{type:'region'});for(const code of getCountries().sort((a,b)=>(names.of(a)||a).localeCompare(names.of(b)||b))){const option=document.createElement('option');option.value=code;option.textContent=(names.of(code)||code)+' +'+getCountryCallingCode(code);select.append(option)}
+     select.value=country;
+     if(!select.value)select.value=country='IN';
+     phone=lib;
+     onPhoneInput();
+     return true;
+   }).catch(()=>{
+     loading=undefined;
+     mobile.setCustomValidity(locale('Retry phone verification','फिर कोशिश करें','دوبارہ کوشش کریں'));
+     return false;
+   });
+   return loading;
+ }
+ if('IntersectionObserver' in window){
+   const observer=new IntersectionObserver(entries=>{
+     if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void loadPhone()}
+   },{rootMargin:'350px'});
+   observer.observe(form);
+ }else void loadPhone();
+ form.addEventListener('focusin',()=>void loadPhone());
+ mobile.addEventListener('input',()=>{void loadPhone();onPhoneInput()});
+ mobile.addEventListener('change',onPhoneInput);
+ select.onchange=()=>{country=select.value as CountryCode;countryChosen=true;validate()};
  const inputs=form.querySelector('.inputs')!;
  const email=document.createElement('input');email.type='email';email.maxLength=150;email.id='email';email.autocomplete='email';email.value=emailDraft;email.oninput=()=>{emailDraft=email.value};const emailLabel=el('label','',locale('Email (optional)','ईमेल (वैकल्पिक)','ای میل (اختیاری)'));emailLabel.append(email);inputs.append(emailLabel);
  const photoLabel=el('label','photo-picker',locale('Profile photo (required)','प्रोफाइल फोटो (ज़रूरी)','پروفائل تصویر (ضروری)'));
  const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.id='profilePhoto';const preview=document.createElement('img');preview.className='photo-preview';preview.alt='Profile photo preview';preview.hidden=!photoUrl;if(photoUrl)preview.src=photoUrl;
  const status=el('small','photo-status',photo?locale('Photo ready','फोटो तैयार','تصویر تیار'):locale('JPG, PNG or WebP. Automatically compressed.','JPG, PNG या WebP। फोटो अपने आप छोटी होगी।','JPG، PNG یا WebP۔ تصویر خود چھوٹی ہوگی۔'));photoLabel.append(input,preview,status);inputs.append(photoLabel);
- input.onchange=async()=>{const wave=++revision;photo=undefined;if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl='';preview.hidden=true;status.textContent='Processing…';try{if(!input.files?.[0])throw Error('Choose a photo');const result=await compress(input.files[0]);if(wave!==revision)return;photo=result;photoUrl=URL.createObjectURL(photo);const current=$<HTMLImageElement>('.photo-preview');if(current){current.src=photoUrl;current.hidden=false}const currentStatus=$('.photo-status');if(currentStatus)currentStatus.textContent='Ready · '+Math.ceil(photo.size/1024)+' KB'}catch(e){if(wave!==revision)return;status.textContent=(e as Error).message;input.value=''}};
+ input.onchange=async()=>{const wave=++revision;photo=undefined;if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl='';preview.hidden=true;status.textContent='Processing…';try{if(!input.files?.[0])throw Error('Choose a photo');const result=await (await import('./photo')).compress(input.files[0]);if(wave!==revision)return;photo=result;photoUrl=URL.createObjectURL(photo);const current=$<HTMLImageElement>('.photo-preview');if(current){current.src=photoUrl;current.hidden=false}const currentStatus=$('.photo-status');if(currentStatus)currentStatus.textContent='Ready · '+Math.ceil(photo.size/1024)+' KB'}catch(e){if(wave!==revision)return;status.textContent=(e as Error).message;input.value=''}};
  const retry=el('button','under',locale('Retry connection','दोबारा कोशिश करें','دوبارہ کوشش کریں')) as HTMLButtonElement;retry.type='button';retry.id='retryAdmission';retry.onclick=()=>void refresh();form.append(retry);
- form.onsubmit=async e=>{e.preventDefault();validate();if(previewMode||submitting||registrationId||!config?.ready||!config.admissionOpen||!form.reportValidity())return;
+ form.onsubmit=async e=>{e.preventDefault();if(!await loadPhone()){mobile.reportValidity();return}validate();if(previewMode||submitting||registrationId||!config?.ready||!config.admissionOpen||!form.reportValidity())return;
  if(!photo){status.textContent=locale('Please choose a profile photo first.','पहले प्रोफाइल फोटो चुनें।','پہلے پروفائل تصویر منتخب کریں۔');input.focus();return}
  submitting=true;updateState();
  try{
@@ -111,25 +147,26 @@ let refreshRevision=0,lastSettingsFetch=0;
 async function refresh(){
  const wave=++refreshRevision;lastSettingsFetch=Date.now();if(!configLoaded)updateState();
  try{
-  const r=await fetch('/api/settings?v='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Unavailable');
+  const r=await fetch('/api/settings',{cache:'no-store'});if(!r.ok)throw Error('Unavailable');
   const remote=await r.json() as Config;if(wave!==refreshRevision)return;if(!editorReceived)config=remote;if(!config)return;
-  if(!countryChosen&&config.country&&getCountries().includes(config.country as CountryCode)){country=config.country as CountryCode;const selector=$<HTMLSelectElement>('#countryCode');if(selector){selector.value=country;$<HTMLInputElement>('#mobile')?.dispatchEvent(new Event('input'))}}
+  if(!countryChosen&&config.country&&/^[A-Z]{2}$/.test(config.country)&&config.country!=='XX'){country=config.country as CountryCode;const selector=$<HTMLSelectElement>('#countryCode');if(selector){if(selector.options.length===1)selector.replaceChildren(new Option(country,country));selector.value=country;if(!selector.value)selector.value=country='IN';$<HTMLInputElement>('#mobile')?.dispatchEvent(new Event('change'))}}
  }catch{if(wave!==refreshRevision)return;if(!editorReceived&&config)config={...config,ready:false}}
- finally{if(wave===refreshRevision){configLoaded=true;enhance();applySettings();updateState()}}
+ finally{if(wave===refreshRevision){configLoaded=true;enhance();updateState()}}
 }
 const style=document.createElement('style');style.textContent='.photo-picker{grid-column:1/-1}.photo-preview{display:block;width:110px;height:110px;object-fit:cover;border-radius:12px;margin:10px 0}.photo-status{color:var(--sub)}.site-announcement{text-align:center;padding:12px;background:#f2d59b;color:#173d2e}.custom-fee{display:block;font-size:36px;margin:16px 0}.admission-result{white-space:pre-wrap}.country-phone{display:grid;grid-template-columns:minmax(105px,1fr) minmax(0,1.4fr);gap:7px;direction:ltr}.country-phone select,.country-phone input{min-width:0;width:100%}.country-phone select{font-size:.86rem}.selected-fee{grid-column:1/-1;padding:10px;border:1px solid var(--line);border-radius:10px;font-weight:700}.hero-price .both-hero{font-size:inherit}.journey .chapter div[data-content-edited=true]{white-space:pre-line}#applicationStatus.is-loading{display:flex;align-items:center;gap:8px}#applicationStatus.is-loading:before,#submitAdmission.is-loading:before{content:"";width:17px;height:17px;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;animation:public-spin .8s linear infinite;flex-shrink:0}@keyframes public-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#applicationStatus.is-loading:before,#submitAdmission.is-loading:before{animation:none}}';document.head.append(style);
 enhance();void refresh();
+if(previewMode&&new URLSearchParams(location.search).has('v'))refreshCover();
 if(!previewMode){
- const refreshVisible=()=>{if(document.visibilityState==='visible'&&Date.now()-lastSettingsFetch>5000)void refresh()};
+ const refreshVisible=()=>{if(document.visibilityState==='visible'&&Date.now()-lastSettingsFetch>30000)void refresh()};
  window.addEventListener('focus',refreshVisible);document.addEventListener('visibilitychange',refreshVisible);
- window.setInterval(()=>{if(document.visibilityState==='visible')void refresh()},60000);
+ window.setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastSettingsFetch>=55000)void refresh()},60000);
  let lastSignal=0;
- const receive=(type:unknown)=>{if(type!=='settings'&&type!=='image')return;if(Date.now()-lastSignal<350)return;lastSignal=Date.now();void refresh().then(()=>{if(type==='image')loadHero(true)})};
+ const receive=(type:unknown)=>{if(type!=='settings'&&type!=='image')return;if(Date.now()-lastSignal<350)return;lastSignal=Date.now();void refresh().then(()=>{if(type==='image')refreshCover()})};
  try{const channel=new BroadcastChannel('almisbah-public-update');channel.addEventListener('message',e=>receive(e.data?.type))}catch{}
  window.addEventListener('storage',e=>{if(e.key==='almisbah-public-update'&&e.newValue){try{receive(JSON.parse(e.newValue).type)}catch{}}});
 }
 const root=$('#app');if(root)new MutationObserver(()=>enhance()).observe(root,{childList:true});
 
 if(previewMode){window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='almisbah-editor')return;editorReceived=true;config={...event.data.settings,ready:true,country:'IN'};applySettings();updateState();if(event.data.anchor==='about')$('#about')?.click();else if(event.data.anchor){const dialog=$<HTMLDialogElement>('dialog');if(dialog?.open)dialog.close();document.querySelector(event.data.anchor)?.scrollIntoView({block:'start'});}});window.parent.postMessage({type:'almisbah-ready'},location.origin)}
-document.addEventListener('click',event=>{if((event.target as Element).closest('#about,[data-topic],#privacy'))queueMicrotask(()=>applySettings())});
+document.addEventListener('course-dialog-ready',applySettings);
 

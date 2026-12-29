@@ -180,8 +180,37 @@ async function api(req:Request,env:Env){
   throw new ApiError(404,'Not found');
  }finally{await client.close()}
 }
+// Only the public cover uses this short cache. Never cache student photos.
+async function publicCover(req:Request,env:Env){
+ const fallback=async()=>{
+   const asset=await env.ASSETS.fetch(req);
+   const response=new Response(asset.body,asset);
+   response.headers.set('Cache-Control','public, max-age=60');
+   return response;
+ };
+ if(!env.DATABASE_URL)return fallback();
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),1500);
+ try{
+   const sql=neon(cleanUri(env.DATABASE_URL),{fetchOptions:{signal:controller.signal}});
+   const [pic]=await sql`SELECT encode(bytes,'hex') AS hex FROM public_site_image WHERE id='hero'`;
+   if(!pic)return fallback();
+   const bytes=Uint8Array.from(String(pic.hex).match(/../g)||[],pair=>parseInt(pair,16));
+   return new Response(bytes,{headers:{'Content-Type':'image/jpeg','Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'}});
+ }catch{
+   // The assets remain available before database setup and during outages.
+   return fallback();
+ }finally{clearTimeout(timeout)}
+}
+
 export default {async fetch(req:Request,env:Env):Promise<Response>{
- try{if(new URL(req.url).pathname.startsWith('/api/'))return await api(req,env);return await env.ASSETS.fetch(req)}
+ try{
+  const url=new URL(req.url),path=url.pathname;
+  const cover=path==='/cover-480.webp'||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
+  if(req.method==='GET'&&cover)return await publicCover(req,env);
+  if(path.startsWith('/api/'))return await api(req,env);
+  return await env.ASSETS.fetch(req);
+ }
  catch(e){if(e instanceof ApiError)return json({error:e.message},e.status);console.error('Request failed',{kind:e instanceof Error?e.name:'unknown',code:e instanceof MongoServerError?e.code:undefined});return json({error:'Service temporarily unavailable. Please try again.'},503)}
 }};
 
