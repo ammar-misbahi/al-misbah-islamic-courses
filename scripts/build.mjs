@@ -9,16 +9,28 @@ const publicFiles=[
  'chat.css','ads.txt','robots.txt','sitemap.xml','design.css','seo-pages.css',
  'al-misbah-admission-banner.jpg','al-misbah-ammar.jpg','al-misbah-quran.jpg',
  'al-misbah-favicon-dark.png','al-misbah-favicon-dark.svg','al-misbah-favicon.png',
- 'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-480.webp','cover.avif',
+ 'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-320.webp','cover-480.webp','cover-640.webp','cover.avif',
  'dome-preview.webp','madinah.jpg','menstrual-products.webp','teacher.webp',
  '0.webp','1.webp','2.webp','3.webp','4.webp','5.webp',
  'journey/campus.webp','journey/faith.webp','journey/milestone.webp',
  'journey/scholarship.webp','journey/teaching.webp','journey/vision.webp',
- 'about-mufti-muhammad-ammar-misbahi/index.html','islamic-foundation-course/index.html',
  'application-success/index.html','application-success/success.css',
  'admin/index.html','admin/admin.css'
 ];
 for(const file of publicFiles)await cp(file,'dist/'+file);
+// Serve the same PNG for clients that request the conventional /favicon.ico.
+const icon=await readFile('dist/al-misbah-favicon-dark.png');
+const size=icon.readUInt32BE(16);
+if(size!==180||size!==icon.readUInt32BE(20))throw Error('Expected a square 180px site icon');
+const ico=Buffer.alloc(22); // ICONDIR and one PNG directory entry
+ico.writeUInt16LE(1,2);
+ico.writeUInt16LE(1,4);
+ico[6]=ico[7]=size;
+ico.writeUInt16LE(1,10);
+ico.writeUInt16LE(32,12);
+ico.writeUInt32LE(icon.length,14);
+ico.writeUInt32LE(ico.length,18);
+await writeFile('dist/favicon.ico',Buffer.concat([ico,icon]));
 // Keep form styles separate in source without another blocking browser request.
 for(const stylesheet of ['admission.css','public-layout.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
 for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
@@ -38,7 +50,23 @@ const pages={
  faq:'Questions from students and parents',privacy:'Privacy policy',policies:'Course policies',
  '404':'Page not found'
 };
-const origin='https://almisbahcourses.online';
+// Use the homepage graph for both the rendered teacher profile and the course.
+// The standalone legacy HTML pages are not part of the deployed site.
+const schemaTag=/<script type="application\/ld\+json">([\s\S]*?)<\/script>/;
+const graph=JSON.parse(base.match(schemaTag)[1])['@graph'];
+const entity=type=>graph.find(node=>node['@type']===type);
+const website=entity('WebSite'),organization=entity('Organization'),teacher=entity('Person'),course=entity('Course');
+const origin=new URL(website.url).origin;
+const ref=node=>({'@id':node['@id']});
+function pageSchema(subject,title){
+ const page={
+  '@type':subject===teacher?'ProfilePage':'WebPage','@id':subject.url+'#page',
+  url:subject.url,name:title,isPartOf:ref(website),mainEntity:ref(subject)
+ };
+ const nodes=subject===teacher?[page,teacher]:[page,course,teacher,organization];
+ const json=JSON.stringify({'@context':'https://schema.org','@graph':nodes}).replace(/</g,'\\u003c');
+ return '<script type="application/ld+json">'+json+'</script>';
+}
 const urls=[];
 for(const [slug,title] of Object.entries(pages)){
  const pathname=slug?'/'+slug+'/':'/';
@@ -51,15 +79,22 @@ for(const [slug,title] of Object.entries(pages)){
  if(!markup.includes('<main')||!markup.includes('<h1'))throw Error('Incomplete route '+pathname);
  let html=base.replace('<div id="app"></div>',()=>'<div id="app" data-prerendered="1">'+markup+'</div>');
  if(slug){
-  const oldPage=slug.startsWith('islamic-')||slug.startsWith('about-')?await readFile(slug+'/index.html','utf8'):'';
-  const schema=oldPage.match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g)?.join('')||'';
-  const desc=title+' for Al Misbah’s 30-day Islamic Foundation Course with Mufti Muhammad Ammar Misbahi.';
-  html=html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g,()=>schema)
+  const url=origin+pathname;
+  const subject=[teacher,course].find(node=>node.url===url);
+  const pageTitle=subject===teacher?teacher.name+' – From Mubarakpur, Azamgarh':title+' | '+website.alternateName;
+  const desc=subject?.description||title+' for Al Misbah’s 30-day Islamic Foundation Course with '+teacher.name+'.';
+  html=html.replace(schemaTag,()=>subject?pageSchema(subject,pageTitle):'')
    .replace(/<link rel="preload"[^>]*>/g,'')
-   .replace(/<title>.*?<\/title>/,'<title>'+title+' | Al Misbah</title>')
-   .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g,'$1'+origin+pathname)
-   .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g,'$1'+title+' | Al Misbah')
+   .replace(/<title>.*?<\/title>/,'<title>'+pageTitle+'</title>')
+   .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g,'$1'+url)
+   .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g,'$1'+pageTitle)
    .replace(/(<meta (?:name=description|property="og:description"|name="twitter:description") content=")[^"]*/g,'$1'+desc);
+  if(subject===teacher){
+   const alt=teacher.name+', teacher of the Islamic Foundation Course at '+website.alternateName;
+   html=html.replace('<meta property="og:type" content="website">','<meta property="og:type" content="profile">')
+    .replaceAll(origin+'/al-misbah-admission-banner.jpg',origin+'/al-misbah-ammar.jpg')
+    .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g,'$1'+alt);
+  }
  }
  if(slug==='404')await writeFile('dist/404.html',html.replace('index,follow','noindex,follow'));
  else{
@@ -77,7 +112,7 @@ for(const route of ['chat','admin/chat']){
  await writeFile('dist/'+route+'/index.html',`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="${route==='chat'?'strict-origin-when-cross-origin':'no-referrer'}">
-<title>Private chat | Al Misbah</title><link rel="icon" href="/al-misbah-favicon.png">
+<title>Private chat | Al Misbah</title><link rel="icon" href="/al-misbah-favicon-dark.png">
 <link rel="stylesheet" href="/chat.css"><script type="module" src="/chat-ui.js"></script></head>
 <body><main id="chat"><p role="status">Opening Al Misbah…</p></main></body></html>`);
 }

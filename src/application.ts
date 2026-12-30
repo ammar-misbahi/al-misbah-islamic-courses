@@ -1,16 +1,17 @@
-import {available,schedule} from './course';
+import {available,schedule,preferences as feePlans,sessionTime} from './course';
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {mountPhoto,selectedPhoto,clearPhoto,processingPhoto} from './admission-photo';
 import {applyPublicContent,paintHeroFees} from './public-content';
-import {feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
+import {defaults,feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
 import type {CountryCode} from 'libphonenumber-js';
 
 import {previewMode,startLiveSettings,type PublicConfig as Config} from './live-settings';
 
 let country:CountryCode='IN',countryChosen=false;
-const feePlans=['Afternoon','Night','Both'] as const;type FeePlan=typeof feePlans[number];const incoming=new URLSearchParams(location.search).get('batch') as FeePlan;
-let selectedPlan:FeePlan=feePlans.includes(incoming)?incoming:'Both';
-let emailDraft='';let config:Config|undefined,submitting=false,registrationId='';let confirmation:{fee:number;batch:string;savings:number}|undefined;let celebrated=false;
+type FeePlan=typeof feePlans[number];const incoming=new URLSearchParams(location.search).get('batch') as FeePlan;
+let explicitPlan=feePlans.includes(incoming);
+let selectedPlan:FeePlan=explicitPlan?incoming:'Morning';
+let emailDraft='';let config:Config|undefined,submitting=false,registrationId='';let confirmation:{fee:number;admissionFee?:number;batch:string;savings:number}|undefined;let celebrated=false;
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s);
 const locale=(en:string,hi:string,ur:string)=>document.documentElement.lang==='hi'?hi:document.documentElement.lang==='ur'?ur:en;
 const el=(tag:string,cls='',txt='')=>{const x=document.createElement(tag);x.className=cls;x.textContent=txt;return x};
@@ -28,6 +29,13 @@ async function showAccount(form:HTMLFormElement){
  form.before(box);
  const link=document.createElement('a');
  link.className='under';
+ const setLoginPath=()=>{
+  const choice=form.querySelector<HTMLSelectElement>('#batch')?.value;
+  const slot=choice?feePlans[Number(choice)]:undefined;
+  link.href=identity?'/chat/':'/chat/?next=admission'+(slot?'&batch='+slot:'');
+  link.removeAttribute('target');
+ };
+ form.querySelector('#batch')?.addEventListener('change',setLoginPath);
  const unavailable=()=>{box.textContent=locale('Login unavailable','लॉगिन उपलब्ध नहीं है','لاگ ان دستیاب نہیں ہے')};
  box.setAttribute('aria-busy','true');
  let request=0;
@@ -42,11 +50,11 @@ async function showAccount(form:HTMLFormElement){
    box.hidden=false;
    identity=info.account||'';
    if(identity){
-    link.href='/chat/';
+    setLoginPath();
     link.textContent=locale('My applications','मेरे आवेदन','میری درخواستیں');
     box.replaceChildren(locale('Saving to ','खाते में सेव होगा · ','اکاؤنٹ میں محفوظ ہوگا · ')+info.email+' · ',link);
    }else if(info.loginAvailable){
-    link.href='/chat/?next=admission';
+    setLoginPath();
     link.textContent=locale('Optional Google sign-in to save this application','आवेदन सेव करने के लिए वैकल्पिक Google लॉगिन','درخواست محفوظ کرنے کے لیے اختیاری گوگل لاگ ان');
     box.replaceChildren(link);
    }else unavailable();
@@ -57,7 +65,10 @@ async function showAccount(form:HTMLFormElement){
  }
  link.addEventListener('click',()=>{
   // Keep a filled application in its tab while sign-in happens separately.
-  if(form.querySelector<HTMLInputElement>('#student')?.value||selectedPhoto()){
+  setLoginPath();
+  const started=Array.from(form.querySelectorAll<HTMLInputElement|HTMLSelectElement>('.inputs input,.inputs select:not(#batch,#countryCode),input[type=checkbox]'))
+   .some(field=>field instanceof HTMLInputElement&&field.type==='checkbox'?field.checked:!!field.value);
+  if(started||selectedPhoto()||processingPhoto()){
    link.target='_blank';link.rel='noopener';link.href='/chat/';
   }
  });
@@ -80,6 +91,10 @@ async function confirmApplication(form:HTMLFormElement,total:number){
   const value=field instanceof HTMLSelectElement?field.selectedOptions[0]?.text:field.value;
   if(value)text('p',value);
  }
+ if(config){
+  const q=feeQuote(config,new Date(),selectedPlan);
+  text('p',locale('Course fee','कोर्स फ़ीस','کورس فیس')+' ₹'+q.tuition.toLocaleString('en-IN')+' + '+locale('Admission fee','दाख़िला फ़ीस','داخلہ فیس')+' ₹'+q.admission.toLocaleString('en-IN'));
+ }
  text('strong',locale('Total fee','कुल फ़ीस','کل فیس')+'  ₹'+total.toLocaleString('en-IN'));
  for(const consent of form.querySelectorAll<HTMLInputElement>('#permission:checked,#agree:checked')){
   if(!consent.disabled)text('small','✓ '+consent.parentElement?.textContent?.trim());
@@ -96,7 +111,7 @@ async function confirmApplication(form:HTMLFormElement,total:number){
  });
 }
 function planAllowed(){
- return !!config?.admissionOpen&&available(config.course,selectedPlan);
+ return !!config?.admissionOpen&&available(config.course,selectedPlan)&&$<HTMLSelectElement>('#batch')?.value!=='';
 }
 function updateState(){
  const form=$<HTMLFormElement>('#apply'),submit=$<HTMLButtonElement>('#submitAdmission'),result=$('#applicationStatus');
@@ -133,25 +148,50 @@ function updateState(){
  else result.textContent='';
  const retry=$<HTMLButtonElement>('#retryAdmission');if(retry)retry.hidden=!!config?.ready||!configLoaded;
 }
+function rememberPlan(plan:FeePlan){
+ explicitPlan=true;
+ selectedPlan=plan;
+ const url=new URL(location.href);
+ url.searchParams.set('batch',plan);
+ history.replaceState(history.state,'',url);
+}
 function updateFeeCard(){
  const link=$<HTMLAnchorElement>('#selectFeePlan');
- if(link&&!$('#apply')){
-  link.dataset.target='/admission/?batch='+selectedPlan;
-  link.href=config&&!planAllowed()?'/contact/':link.dataset.target;
- }
- for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]')){
-  btn.disabled=!!config?.ready&&(!config.admissionOpen||!available(config.course,btn.dataset.feePlan!));
-  btn.dataset.label??=btn.textContent||'';
-  btn.textContent=btn.dataset.label+(btn.disabled?' ×':'');
- }
  const picker=$<HTMLSelectElement>('#batch');
+ if(link&&!picker){
+  link.dataset.target='/admission/?batch='+selectedPlan;
+  const open=!configLoaded||!!config?.ready&&planAllowed();
+  link.href=open?link.dataset.target:'/contact/';
+  link.dataset.label??=link.textContent||'';
+  link.textContent=open?link.dataset.label:locale('Enquire','संपर्क करें','رابطہ کریں');
+  for(const action of document.querySelectorAll<HTMLAnchorElement>('header [data-apply],footer [data-apply]')){
+   if(!configLoaded||config?.ready&&config.admissionOpen)action.href=open?link.dataset.target:'/admission/';
+  }
+ }
+ const unavailable=locale('Unavailable','उपलब्ध नहीं','دستیاب نہیں');
+ for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]')){
+  const plan=btn.dataset.feePlan as FeePlan;
+  const closed=!!config?.ready&&(!config.admissionOpen||!available(config.course,plan));
+  // Visitors can still inspect the prices when applications are paused.
+  btn.disabled=!!picker&&closed;
+  btn.setAttribute('aria-pressed',String((!picker||picker.value!=='')&&plan===selectedPlan));
+  const time=btn.querySelector<HTMLElement>('[data-time]')!;
+  time.textContent=closed?unavailable:plan==='Either'?locale('One slot','एक समय','ایک وقت'):sessionTime(config?.course,plan);
+ }
  if(picker)for(const option of picker.options){
   if(!option.value)continue;
   const plan=feePlans[Number(option.value)];
   option.disabled=!!config?.ready&&!available(config.course,plan);
   option.dataset.label??=option.text;
-  const time=plan==='Both'?schedule(config?.course):plan==='Night'?config?.course?.nightTime:config?.course?.afternoonTime;
-  option.text=option.dataset.label+(time?' · '+time+(plan==='Both'?'':' IST'):'')+(option.disabled?' ×':'');
+  option.text=option.dataset.label+(plan==='Either'?'':' · '+sessionTime(config?.course,plan)+' IST')+(option.disabled?' ×':'');
+ }
+ const summary=$('.chosen-session'),choices=$('#applicationSlots');
+ if(picker&&summary&&choices){
+  const collapsed=!!picker.value&&!!config?.ready&&planAllowed()&&choices.dataset.editing!=='1';
+  summary.hidden=!collapsed;
+  choices.hidden=collapsed;
+  const label=$('#chosenSession');
+  if(label&&collapsed)label.textContent=picker.selectedOptions[0].text;
  }
  const medium=config?.copy?.[document.documentElement.lang+'.teachingLanguage']||config?.copy?.teachingLanguage;
  if(picker&&medium){
@@ -159,11 +199,9 @@ function updateFeeCard(){
   if(!info.isConnected)picker.closest('label')?.before(info);
  }
  const update=(id:string,value:string,hidden=false)=>{const node=$(id);if(node){node.textContent=value;node.hidden=hidden}};
- document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.feePlan===selectedPlan)));
- update('#planDescription',selectedPlan==='Both'?locale('Afternoon + night','दोपहर और रात','دوپہر اور رات'):selectedPlan==='Afternoon'?locale('Afternoon session','दोपहर का सेशन','دوپہر کی کلاس'):locale('Night session','रात का सेशन','رات کی کلاس'));
- const time=selectedPlan==='Both'?schedule(config?.course):selectedPlan==='Night'?config?.course?.nightTime:config?.course?.afternoonTime;
- const description=$('#planDescription');
- if(description&&time)description.append(' · '+time+(selectedPlan==='Both'?'':' IST'));
+ const either=locale('Your teacher will assign one session.','उस्ताद एक समय तय करेंगे।','استاد ایک وقت طے کریں گے۔');
+ const name=selectedPlan==='Morning'?locale('Morning','सुबह','صبح'):locale('Night','रात','رات');
+ update('#planDescription',config?.ready&&!planAllowed()?unavailable:selectedPlan==='Either'?either:name+' · '+sessionTime(config?.course,selectedPlan)+' IST');
  const current=config?.ready?config:undefined;
  const now=new Date(),currency=(n:number)=>'₹'+n.toLocaleString('en-IN');
  const quote=current&&feeQuote(current,now,selectedPlan);
@@ -174,47 +212,75 @@ function updateFeeCard(){
   price.setAttribute('aria-busy',String(!configLoaded));
   price.textContent=quote?currency(quote.fee):configLoaded?'—':'';
  }
+ const breakdown=$('.fee-breakdown');
+ if(breakdown)breakdown.hidden=!quote;
  if(!quote){
   for(const id of ['#planRegularPrice','#planDiscount'])update(id,'',true);
   update('#planSavings',feeUnavailable(),!configLoaded);
   return;
  }
+ update('#planTuition',currency(quote.tuition));
+ update('#planAdmission',currency(quote.admission));
  update('#planRegularPrice',currency(quote.regular),quote.savings===0);
 
  update('#planDiscount',quote.discountPercent+'% '+locale('OFF','छूट','رعایت'),quote.savings===0);
  update('#planSavings',locale('You save ','आपकी बचत ','آپ کی بچت ')+currency(quote.savings),quote.savings===0);
 }
 function feeUnavailable(){return locale('Fee unavailable','फ़ीस उपलब्ध नहीं है','فیس دستیاب نہیں')}
-function updatePlanPrice(){const batch=$<HTMLSelectElement>('#batch'),box=$('#selectedPlanPrice');if(box&&batch){const pending=!configLoaded&&batch.value!=='';
- box.classList.toggle('fee-pending',pending);box.setAttribute('aria-busy',String(pending));
- box.textContent=batch.value===''?locale('Choose a batch to see the fee.','फीस देखने के लिए बैच चुनें।','فیس دیکھنے کے لیے کلاس منتخب کریں۔'):pending?'':!config?.ready?feeUnavailable():locale('Your total fee: ','आपकी कुल फीस: ','آپ کی کل فیس: ')+'₹'+feeAt(config,new Date(),feePlans[Number(batch.value)]).toLocaleString('en-IN')}}
+function updatePlanPrice(){
+ const batch=$<HTMLSelectElement>('#batch'),box=$('#selectedPlanPrice');
+ if(!box||!batch)return;
+ const pending=!configLoaded&&batch.value!=='';
+ box.classList.toggle('fee-pending',pending);
+ box.setAttribute('aria-busy',String(pending));
+ if(batch.value===''){box.textContent=locale('Choose one session to see the fee.','फ़ीस देखने के लिए एक समय चुनें।','فیس دیکھنے کے لیے ایک وقت منتخب کریں۔');return}
+ if(!config?.ready){box.textContent=pending?'':feeUnavailable();return}
+ const q=feeQuote(config,new Date(),feePlans[Number(batch.value)]);
+ const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
+ const note=batch.value==='2'?locale('Your teacher will assign one session.','उस्ताद एक समय तय करेंगे।','استاد ایک وقت طے کریں گے۔')+' ':'';
+ box.replaceChildren();
+ if(note)box.append(el('span','application-choice',note));
+ box.append(locale('Course ','कोर्स ','کورس ')+money(q.tuition)+' + '+locale('Admission ','दाख़िला ','داخلہ ')+money(q.admission),
+  el('strong','application-total',locale('Total ','कुल ','کل ')+money(q.fee)));
+}
 let phoneObserver:IntersectionObserver|undefined;
 function enhance(){
  applySettings();
  const feeLink=$<HTMLAnchorElement>('#selectFeePlan');
  if(feeLink&&!$('#apply')){
-  const choose=(plan:FeePlan)=>{
-   selectedPlan=plan;
+  document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.onclick=()=>{
+   rememberPlan(b.dataset.feePlan as FeePlan);
    updateFeeCard();
-
-  };
-  document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.onclick=()=>choose(b.dataset.feePlan as FeePlan));
-  choose(selectedPlan);
+  });
  }
  const form=$<HTMLFormElement>('#apply');if(!form)return;
  if(form.dataset.enhanced){return}
  phoneObserver?.disconnect();
  form.dataset.enhanced='1';void showAccount(form);
  const batch=$<HTMLSelectElement>('#batch');if(batch){
+  const change=$<HTMLButtonElement>('#changeSession');
+  const choices=$('#applicationSlots');
+  if(change&&choices)change.onclick=()=>{
+   choices.dataset.editing='1';
+   updateFeeCard();
+   choices.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+  };
   const row=batch.closest('label');
-  if(row)row.parentElement?.prepend(row);
-  const feeBox=el('p','selected-fee');feeBox.id='selectedPlanPrice';batch.parentElement?.after(feeBox);
-  const choose=(plan:FeePlan)=>{selectedPlan=plan;batch.value=String(feePlans.indexOf(plan));batch.dispatchEvent(new Event('input'));batch.dispatchEvent(new Event('change'));};
+  if(row)row.hidden=true;
+  batch.required=false; // The visible single-choice buttons drive planAllowed and this field.
+  const choose=(plan:FeePlan)=>{
+   selectedPlan=plan;
+   batch.value=String(feePlans.indexOf(plan));
+   if(choices)delete choices.dataset.editing;
+   batch.dispatchEvent(new Event('input'));
+   batch.dispatchEvent(new Event('change'));
+   if(choices?.hidden)change?.focus({preventScroll:true});
+  };
   if(!batch.value&&feePlans.includes(incoming)&&!form.dataset.plan){
    form.dataset.plan='set';batch.value=String(feePlans.indexOf(selectedPlan));batch.dispatchEvent(new Event('input'));
   }
   if(batch.value!==''&&feePlans[Number(batch.value)])selectedPlan=feePlans[Number(batch.value)];
-  batch.addEventListener('change',()=>{if(batch.value!==''&&feePlans[Number(batch.value)])selectedPlan=feePlans[Number(batch.value)];updateFeeCard();updatePlanPrice();updateState()});
+  batch.addEventListener('change',()=>{if(batch.value!==''&&feePlans[Number(batch.value)])rememberPlan(feePlans[Number(batch.value)]);updateFeeCard();updatePlanPrice();updateState()});
   document.querySelectorAll<HTMLButtonElement>('[data-fee-plan]').forEach(b=>b.onclick=()=>{const plan=b.dataset.feePlan as FeePlan;if(feePlans.includes(plan))choose(plan)});
   const apply=$<HTMLAnchorElement>('#selectFeePlan');if(apply)apply.onclick=()=>choose(selectedPlan);
  }
@@ -286,14 +352,14 @@ function enhance(){
  }
  submitting=true;updateState();
  try{
-  const f=new FormData();for(const id of ['student','age','guardian','mobile','city','education','language','batch','email','permission','agree']){const n=$<HTMLInputElement|HTMLSelectElement>('#'+id);if(!n||n.disabled)continue;let value=n.value;if(id==='mobile')value=parse()?.number||'';if(id==='age')value=['Under 18','18 or older'][Number(value)];if(id==='language')value=['Urdu','Hindi','English'][Number(value)];if(id==='batch')value=['Afternoon','Night','Both'][Number(value)];if(n instanceof HTMLInputElement&&n.type==='checkbox')value=String(n.checked);f.set(id,value)}
+  const f=new FormData();for(const id of ['student','age','guardian','mobile','city','education','language','batch','email','permission','agree']){const n=$<HTMLInputElement|HTMLSelectElement>('#'+id);if(!n||n.disabled)continue;let value=n.value;if(id==='mobile')value=parse()?.number||'';if(id==='age')value=['Under 18','18 or older'][Number(value)];if(id==='language')value=['Urdu','Hindi','English'][Number(value)];if(id==='batch')value=feePlans[Number(value)];if(n instanceof HTMLInputElement&&n.type==='checkbox')value=String(n.checked);f.set(id,value)}
   if(reviewAccount)f.set('account',reviewAccount);
   f.set('quotedSchedule',version);f.set('quotedFee',String(feeAt(config!,new Date(),String(f.get('batch')))));const payload=JSON.stringify([...f.entries()]);
   if(payload!==lastPayload||lastPhoto!==photo){attemptId=crypto.randomUUID();lastPayload=payload;lastPhoto=photo}
   f.set('operationId',attemptId);f.set('photo',photo,'profile.jpg');const r=await fetch('/api/register',{method:'POST',body:f});const result=await r.json().catch(()=>({error:locale('Could not confirm the application. Check with the organiser before retrying.','आवेदन की पुष्टि नहीं हुई। दोबारा भेजने से पहले आयोजक से संपर्क करें।','درخواست کی تصدیق نہیں ہوئی۔ دوبارہ بھیجنے سے پہلے منتظم سے رابطہ کریں۔')}));if(r.status===409){
    form.dispatchEvent(new Event('account-check'));await refresh();submitting=false;updateState();
    if(config&&(version!==scheduleQuote(config)||fee!==feeAt(config,new Date(),plan()))){compare();return}
-  }if(r.status!==201||typeof result.id!=='string')throw Error(result.error||'Submission failed. Please retry.');registrationId=typeof result.studentCode==='string'?result.studentCode:result.id;const confirmedBatch=typeof result.batch==='string'?result.batch:String(f.get('batch'));const confirmedFee=typeof result.fee==='number'?result.fee:feeAt(config!,new Date(),confirmedBatch);confirmation={fee:confirmedFee,batch:confirmedBatch,savings:typeof result.savings==='number'?result.savings:savingsFor(confirmedBatch,confirmedFee)};lastPayload='';lastPhoto=undefined;clearPhoto();updateState();$('#review')?.focus();
+  }if(r.status!==201||typeof result.id!=='string')throw Error(result.error||'Submission failed. Please retry.');registrationId=typeof result.studentCode==='string'?result.studentCode:result.id;const confirmedBatch=typeof result.batch==='string'?result.batch:String(f.get('batch'));const confirmedFee=typeof result.fee==='number'?result.fee:feeAt(config!,new Date(),confirmedBatch);confirmation={fee:confirmedFee,admissionFee:result.admissionFee,batch:confirmedBatch,savings:typeof result.savings==='number'?result.savings:savingsFor(confirmedBatch,confirmedFee)};lastPayload='';lastPhoto=undefined;clearPhoto();updateState();$('#review')?.focus();
   try{sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,...confirmation,contact:config?.contact||'916307133237',lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));location.replace('/application-success/')}catch{/* Retain inline confirmation if session storage is unavailable. */}
  }catch(e){submitting=false;updateState();const target=$('#applicationStatus');if(target)target.textContent=(e as Error).message}finally{submitting=false;const button=$<HTMLButtonElement>('#submitAdmission');if(button)button.disabled=processingPhoto()||previewMode||!config?.ready||!planAllowed()}
  };
@@ -302,11 +368,11 @@ function enhance(){
 function receiveSettings(next?:Config){
  if(next){
   next={...next,admissionOpen:next.admissionOpen&&available(next.course,'Either')};
-  if(next.admissionOpen&&!available(next.course,selectedPlan)&&!$<HTMLSelectElement>('#batch')?.value){
-   selectedPlan=feePlans.find(plan=>available(next!.course,plan))||'Both';
+  if(!explicitPlan&&next.admissionOpen&&!available(next.course,selectedPlan)&&!$<HTMLSelectElement>('#batch')?.value){
+   selectedPlan=feePlans.find(plan=>available(next!.course,plan))||'Morning';
   }
  }
- config=next??(config&&{...config,ready:false});
+ config=next??{...(config||defaults),ready:false};
  configLoaded=true;
  if(!countryChosen&&config?.country&&/^[A-Z]{2}$/.test(config.country)&&config.country!=='XX'){
   country=config.country as CountryCode;

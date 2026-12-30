@@ -1,13 +1,13 @@
 import {account,studentSession,digest,guestAccount,hasStudentCookie} from './account';
 import {upgrade,disconnect} from './chat-server';
 export {CourseChat} from './chat-server';
-import {available,slots,schedule,type Course} from './course';
+import {available,slots,preferences,schedule,type Course} from './course';
 import type {ClientSession} from 'mongodb';
 import {createOwnerAuth,ensureAuthIndexes} from './auth';
 import {MongoClient, MongoServerError, type Db, type Collection} from 'mongodb';
 import {neon} from '@neondatabase/serverless';
 import {readPublicSettings,readSiteSettings,writeSiteSettings} from './site-settings';
-import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,feeAt,scheduleQuote,due,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
+import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,admissionFee,legacyFee,feeAt,scheduleQuote,due,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
 interface Env {CHAT:DurableObjectNamespace;GOOGLE_CLIENT_ID?:string;ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
 type Student=Finance&{account?:string;guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
 type SettingDoc={_id:string;value:SiteSettings};
@@ -86,23 +86,33 @@ function validJpeg(bytes:Uint8Array){
 async function availability(site:SiteSettings,db?:Db,session?:ClientSession,excludeId?:string){
  const course={...site.course};
  for(const slot of slots){
-  const limit=Number(slot==='Night'?course.nightLimit:course.afternoonLimit);
+  const limit=Number(slot==='Night'?course.nightLimit:course.morningLimit);
   if(limit&&db&&await students(db).countDocuments({...(excludeId?{_id:{$ne:excludeId}}:{}),status:'approved',batch:{$in:[slot,'Both','Either']}},{session})>=limit)course[slot]='full';
  }
  return {...site,course,admissionOpen:site.admissionOpen&&available(course,'Either')};
 }
 
-// Concurrent approvals write a common document before reading the roster.
-// MongoDB retries a conflicting transaction against the latest seat counts.
-async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,studentId:string,write:(session:ClientSession)=>Promise<T>){
+// Serialize only writes that depend on a check across multiple students.
+// A concurrent transaction retries against the latest committed data.
+async function withCourseGate<T>(client:MongoClient,db:Db,key:'seats'|'receipts',write:(session:ClientSession)=>Promise<T>){
  const gate=db.collection<{_id:string;version:number}>('course_gate');
- await gate.updateOne({_id:'seats'},{$setOnInsert:{version:0}},{upsert:true});
+ await gate.updateOne({_id:key},{$setOnInsert:{version:0}},{upsert:true});
  return client.withSession(session=>session.withTransaction(async()=>{
-  await gate.updateOne({_id:'seats'},{$inc:{version:1}},{session});
-  const site=await availability(await getSettings(db,env),db,session,studentId);
-  if(batch==='Either'||!available(site.course,batch))throw new ApiError(409,'Choose an available session before confirming the seat.');
+  await gate.updateOne({_id:key},{$inc:{version:1}},{session});
   return write(session);
  }));
+}
+async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,student:Student,write:(session:ClientSession)=>Promise<T>){
+ return withCourseGate(client,db,'seats',async session=>{
+  const site=await availability(await getSettings(db,env),db,session,student._id);
+  if(batch==='Either'||!available(site.course,batch))throw new ApiError(409,'Choose an available session before confirming the seat.');
+  // Siblings can share a guardian's number. Check name plus contact under the seat lock.
+  const name=student.student.trim().split(/\s+/).map(part=>part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+');
+  const match=await students(db).findOne({_id:{$ne:student._id},status:'approved',student:new RegExp('^'+name+'$','i'),
+   $or:[{mobile:student.mobile},...(student.account?[{account:student.account}]:[])]},{session,projection:{_id:1}});
+  if(match)throw new ApiError(409,'This student already has a confirmed seat. Change their existing batch instead.');
+  return write(session);
+ });
 }
 const unpaid={status:'approved' as const, $expr:{$gt:[{$subtract:[{$ifNull:['$fee',0]},{$ifNull:['$discount',0]}]},{$sum:{$map:{input:{$ifNull:['$receipts',[]]},as:'r',in:{$cond:['$$r.voided',0,'$$r.amount']}}}}]}};
 async function register(req:Request,db:Db,env:Env){
@@ -118,7 +128,7 @@ async function register(req:Request,db:Db,env:Env){
  const mobile=normalizePhone(textField(f,'mobile'));if(!validPhone(mobile))throw new ApiError(400,'Check WhatsApp number');
  const email=textField(f,'email',150,false);if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,'Invalid email address');
  const language=textField(f,'language'),batch=textField(f,'batch');
- if(!['Urdu','Hindi','English'].includes(language)||!['Afternoon','Night','Both','Either'].includes(batch))throw new ApiError(400,'Invalid selection');
+ if(!['Urdu','Hindi','English'].includes(language)||!preferences.some(plan=>plan===batch))throw new ApiError(400,'Choose Morning, Night or Either.');
  const identity=await studentSession(req,db);
  if((f.get('account')||'')!==(identity?.account||''))throw new ApiError(409,'Your signed-in account changed. Check the account before submitting again.');
  const operation=String(f.get('operationId')||'');
@@ -130,15 +140,15 @@ async function register(req:Request,db:Db,env:Env){
   if(!existing)return null;
   if(!operation||existing.account!==identity?.account||existing.requestFingerprint!==requestFingerprint)throw new ApiError(409,'Application already recorded. Contact the teacher before trying again.');
   const fee=Number(f.get('quotedFee'));
-  return json({id,studentCode:existing.studentCode,status:existing.status,batch,fee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,fee,site.course)},201);
+  return json({id,studentCode:existing.studentCode,status:existing.status,batch,fee,admissionFee:existing.admissionFee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,fee,site.course)},201);
  }
  if(operation){const previous=await replay();if(previous)return previous}
  if(!site.admissionOpen||!available((await availability(site,db)).course,batch))throw new ApiError(409,'This session is unavailable. Please check another session or contact the teacher.');
  const quotedSchedule=f.get('quotedSchedule');
  if(quotedSchedule!==null&&quotedSchedule!==scheduleQuote(site))throw new ApiError(409,'The schedule has changed. Check the revised details before applying.');
- const now=new Date(),currentFee=feeAt(site,now,batch);const quotedFee=f.get('quotedFee');if((typeof quotedFee!=='string'||!/^\d{1,7}$/.test(quotedFee)||Number(quotedFee)!==currentFee))throw new ApiError(409,'The course fee has changed. Review the updated fee and submit again.');const doc:Student={_id:id,...(identity?{account:identity.account}:{}),requestFingerprint,student:textField(f,'student'),age,guardian:age==='Under 18'?textField(f,'guardian'):'',mobile,city:textField(f,'city'),education:textField(f,'education'),language,batch,email,consent,guardianConsent,privacyVersion:'2026-12-29-v2',fee:currentFee,discount:0,receipts:[],status:'pending',createdAt:now,updatedAt:now};
+ const now=new Date(),currentFee=feeAt(site,now,batch);const quotedFee=f.get('quotedFee');if((typeof quotedFee!=='string'||!/^\d{1,7}$/.test(quotedFee)||Number(quotedFee)!==currentFee))throw new ApiError(409,'The total fee has changed. Review the updated fee and submit again.');const doc:Student={_id:id,...(identity?{account:identity.account}:{}),requestFingerprint,student:textField(f,'student'),age,guardian:age==='Under 18'?textField(f,'guardian'):'',mobile,city:textField(f,'city'),education:textField(f,'education'),language,batch,email,consent,guardianConsent,privacyVersion:'2026-12-29-v2',fee:currentFee,admissionFee:admissionFee(site.course),discount:0,receipts:[],status:'pending',createdAt:now,updatedAt:now};
  doc.studentCode=studentCode(doc.student,id);
- const confirmation={id,studentCode:doc.studentCode,status:'pending',batch,fee:doc.fee!,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,doc.fee!,site.course)};
+ const confirmation={id,studentCode:doc.studentCode,status:'pending',batch,fee:doc.fee!,admissionFee:doc.admissionFee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,doc.fee!,site.course)};
  let sql:ReturnType<typeof pg>;try{sql=await ensurePhotos(env)}catch(e){console.error('Neon photo storage initialization failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Photo storage is temporarily unavailable. Please retry.')}
  const result=await sql`INSERT INTO student_photos(student_id,mime,bytes,size_bytes) SELECT ${id}::uuid,'image/jpeg',decode(${photoBytes(a)},'hex'),${a.length} WHERE (SELECT COALESCE(sum(size_bytes),0) FROM student_photos)+${a.length} <= ${MAX_STORAGE} ON CONFLICT(student_id) DO NOTHING RETURNING student_id`;
  if(result.length!==1){
@@ -195,7 +205,7 @@ async function api(req:Request,env:Env){
    try{return (await settings(legacy.db('al_misbah')).findOne({_id:'public'}))?.value}
    finally{await legacy.close()}
   });
-  const roster=site.course?.afternoonLimit||site.course?.nightLimit?await connect(env):undefined;
+  const roster=site.course?.morningLimit||site.course?.nightLimit?await connect(env):undefined;
   const live=await availability(site,roster?.db('al_misbah')).finally(()=>roster?.close());
   const slug=req.headers.get('X-Course-Page');
   if(slug){
@@ -281,7 +291,7 @@ async function api(req:Request,env:Env){
    const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||1))),q=(url.searchParams.get('q')||'').trim().slice(0,80),status=url.searchParams.get('status');
    const filter:Record<string,unknown>={};if(statuses.includes(status as Status))filter.status=status;
    const batch=url.searchParams.get('batch');
-   if(batch&&['Night','Afternoon','Both','Either'].includes(batch))filter.batch=batch;
+   if(batch&&[...preferences,'Afternoon','Both'].includes(batch))filter.batch=batch;
    if(status==='correction')filter.correctionReason={$type:'string',$ne:''};
    if(status==='due')Object.assign(filter,unpaid);
    if(status==='link-pending'){filter.status='approved';filter.linkSentAt=null}
@@ -300,7 +310,7 @@ async function api(req:Request,env:Env){
    const [stats]=await s.aggregate([{$project:{fee:{$ifNull:['$fee',0]},discount:{$ifNull:['$discount',0]},status:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$group:{_id:null,received:{$sum:'$paid'},discount:{$sum:'$discount'},outstanding:{$sum:{$cond:[{$eq:['$status','approved']},{$max:[0,{$subtract:[{$subtract:['$fee','$discount']},'$paid']}]},0]}}}}]).toArray();
    const months=await s.aggregate([{$unwind:'$receipts'},{$match:{'receipts.voided':{$ne:true}}},{$group:{_id:{$substrBytes:['$receipts.date',0,7]},amount:{$sum:'$receipts.amount'}}},{$sort:{_id:1}}]).toArray();
    const date=url.searchParams.get('date'),batch=url.searchParams.get('batch');
-   if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)||batch&&!['Afternoon','Night','Both','Either'].includes(batch))throw new ApiError(400,'Invalid payment filter');
+   if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)||batch&&![...preferences,'Afternoon','Both'].includes(batch))throw new ApiError(400,'Invalid payment filter');
    const recent=await s.aggregate([...(batch?[{$match:{batch}}]:[]),{$unwind:'$receipts'},...(date?[{$match:{'receipts.date':date}}]:[]),{$sort:{'receipts.date':-1}},{$limit:100},{$project:{student:1,batch:1,receipt:'$receipts'}}]).toArray();
    const states=await s.aggregate([{$project:{fee:1,discount:{$ifNull:['$discount',0]},paymentFinalizedAt:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$project:{state:{$switch:{branches:[{case:{$ne:[{$ifNull:['$paymentFinalizedAt',null]},null]},then:'Finalized'},{case:{$eq:[{$ifNull:['$fee',null]},null]},then:'Pending'},{case:{$lte:[{$subtract:[{$subtract:['$fee','$discount']},'$paid']},0]},then:'Paid'},{case:{$gt:['$paid',0]},then:'Partial'}],default:'Pending'}}}},{$group:{_id:'$state',count:{$sum:1}}}]).toArray();
    return json({received:stats?.received||0,discount:stats?.discount||0,outstanding:stats?.outstanding||0,months,recent,states});
@@ -319,17 +329,37 @@ async function api(req:Request,env:Env){
     }
    }
    checkVersion(v.ifMatch,student.updatedAt);
-   let fee=student.fee??feeAt(await getSettings(db,env),new Date(student.createdAt),student.batch),discount=student.discount??0,receipts=student.receipts||[],batch=student.batch,paymentFinalizedAt=student.paymentFinalizedAt;
-   if(v.action==='price'){if(!amount(v.fee)||!amount(v.discount))throw new ApiError(400,'Enter valid whole rupee amounts');fee=v.fee as number;discount=v.discount as number;if(v.batch!==undefined){if(typeof v.batch!=='string'||!['Afternoon','Night','Both','Either'].includes(v.batch))throw new ApiError(400,'Invalid batch');batch=v.batch;}if(discount>fee||fee-discount<received(student))throw new ApiError(400,'Net fee cannot be less than received payments');}
-   else if(v.action==='receipt'){const date=String(v.date??''),reference=String(v.reference??'').trim(),today=new Date(Date.now()+19800000).toISOString().slice(0,10);if(!amount(v.amount)||!(Number(v.amount)>0)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date>today||reference.length>100||receipts.length>=200)throw new ApiError(400,'Enter a valid amount, payment date and reference');if(Number(v.amount)>fee-discount-received(student))throw new ApiError(400,'Payment exceeds remaining fee');if(reference&&await s.findOne({receipts:{$elemMatch:{reference,voided:{$ne:true}}}},{projection:{_id:1}}))throw new ApiError(409,'This reference is already recorded. Check the payment history.');
-    receipts=[...receipts,{id:attempt||crypto.randomUUID(),amount:Number(v.amount),date,reference}];}
+   let fee=student.fee??legacyFee(await getSettings(db,env),new Date(student.createdAt),student.batch),discount=student.discount??0,receipts=student.receipts||[],batch=student.batch,paymentFinalizedAt=student.paymentFinalizedAt;
+   if(v.action==='price'){if(!amount(v.fee)||!amount(v.discount))throw new ApiError(400,'Enter valid whole rupee amounts');fee=v.fee as number;discount=v.discount as number;if(v.batch!==undefined){if(typeof v.batch!=='string'||(v.batch!==student.batch&&!slots.some(slot=>slot===v.batch)))throw new ApiError(400,'Invalid batch');batch=v.batch;}if(discount>fee||fee-discount<received(student))throw new ApiError(400,'Net fee cannot be less than received payments');}
+   else if(v.action==='receipt'){
+    const date=String(v.date??''),reference=String(v.reference??'').trim();
+    const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
+    if(!amount(v.amount)||Number(v.amount)<1||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
+       isNaN(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
+       date>today||reference.length>100||receipts.length>=200){
+     throw new ApiError(400,'Enter a valid amount, payment date and reference');
+    }
+    if(Number(v.amount)>fee-discount-received(student))throw new ApiError(400,'Payment exceeds remaining fee');
+    receipts=[...receipts,{id:attempt||crypto.randomUUID(),amount:Number(v.amount),date,reference}];
+   }
    else if(v.action==='void'){const voidReason=typeof v.reason==='string'?v.reason.trim():'';
     if(!voidReason||voidReason.length>220)throw new ApiError(400,'Enter a void reason (up to 220 characters).');
     if(typeof v.id!=='string'||!receipts.some(r=>r.id===v.id&&!r.voided))throw new ApiError(400,'Receipt not found');receipts=receipts.map(r=>r.id===v.id?{...r,voided:true,voidReason}:r);}
    else if(v.action==='finalize'){if(!canFinalize({...student,fee,discount,receipts}))throw new ApiError(400,'Clear the balance before finalizing.');paymentFinalizedAt=new Date();}
    else throw new ApiError(400,'Unknown finance action');
    const write=(session?:ClientSession)=>s.updateOne({_id:student._id,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}},{$set:{fee,discount,receipts,batch,...(paymentFinalizedAt?{paymentFinalizedAt}:{}),updatedAt:new Date()}},{session});
-   const r=student.status==='approved'&&batch!==student.batch?await assignSeat(client,db,env,batch,student._id,write):await write();
+   const reference=v.action==='receipt'?receipts[receipts.length-1].reference:'';
+   let r;
+   if(reference){
+    r=await withCourseGate(client,db,'receipts',async session=>{
+     const duplicate=await s.findOne({receipts:{$elemMatch:{reference,voided:{$ne:true}}}},
+      {session,projection:{_id:1},collation:{locale:'en',strength:2}});
+     if(duplicate)throw new ApiError(409,'This reference is already recorded. Check the payment history.');
+     return write(session);
+    });
+   }else if(student.status==='approved'&&batch!==student.batch){
+    r=await assignSeat(client,db,env,batch,student,write);
+   }else r=await write();
    if(!r.matchedCount)throw new ApiError(409,'Record changed. Refresh and retry.');return json({ok:true});
   }
   const m=path.match(/^\/api\/admin\/students\/([^/]+)(\/photo)?$/);
@@ -354,7 +384,7 @@ async function api(req:Request,env:Env){
     }
     return json({ok:true});
    }
-   if(!m[2]&&method==='PATCH'){const v=await req.json() as {status:Status;ifMatch?:string;linkSent?:boolean;reason?:string;field?:string;value?:string;settled?:boolean;guardianConfirmed?:boolean;correctionReason?:string};
+   if(!m[2]&&method==='PATCH'){const v=await req.json() as {status:Status;assignedBatch?:string;ifMatch?:string;linkSent?:boolean;reason?:string;field?:string;value?:string;settled?:boolean;guardianConfirmed?:boolean;correctionReason?:string};
     const current=await students(db).findOne({_id:id});
     if(!current)throw new ApiError(404,'Student not found');
     checkVersion(v.ifMatch,current.updatedAt);
@@ -389,7 +419,7 @@ async function api(req:Request,env:Env){
     }else{
      if(!statuses.includes(v.status))throw new ApiError(400,'Invalid status');
      if(v.status==='approved'&&current.status!=='approved'){
-      const fee=current.fee??feeAt(await getSettings(db,env),current.createdAt,current.batch);
+      const fee=current.fee??legacyFee(await getSettings(db,env),current.createdAt,current.batch);
       if(current.age==='Under 18'&&!current.guardianConfirmed)throw new ApiError(409,'Confirm guardian details first.');
       if(current.correctionReason)throw new ApiError(409,'Resolve the requested correction first.');
       if(due({...current,fee})>0&&!reason)throw new ApiError(409,'Record payment or include a reason for the payment exception.');
@@ -397,10 +427,14 @@ async function api(req:Request,env:Env){
      if(v.status==='rejected'&&(!reason||(received(current)>0&&v.settled!==true)))
       throw new ApiError(409,'Add the reason and confirm any payment settlement first.');
      changes={status:v.status,...(v.status==='approved'?{}:{linkSentAt:null})};
-     note=current.status+' → '+v.status+(reason?' · '+reason:'')+(v.status==='rejected'&&received(current)>0?' · Settlement confirmed':'');
+     if(v.status==='approved'&&current.status!=='approved'&&!slots.some(slot=>slot===current.batch)){
+      if(!slots.some(slot=>slot===v.assignedBatch))throw new ApiError(409,'Choose one morning or night session first.');
+      changes.batch=v.assignedBatch;
+     }
+     note=current.status+' → '+v.status+(changes.batch?' · '+changes.batch:'')+(reason?' · '+reason:'')+(v.status==='rejected'&&received(current)>0?' · Settlement confirmed':'');
     }
     const write=(session?:ClientSession)=>students(db).updateOne({_id:id,updatedAt:current.updatedAt},{$set:{...changes,updatedAt:at},$push:{changes:{at,note}}},{session});
-    const r=changes.status==='approved'&&current.status!=='approved'?await assignSeat(client,db,env,current.batch,current._id,write):await write();
+    const r=changes.status==='approved'&&current.status!=='approved'?await assignSeat(client,db,env,changes.batch||current.batch,current,write):await write();
     if(!r.matchedCount)throw new ApiError(409,'Record changed. Reload the student first.');
     return json({ok:true});
    }
@@ -454,7 +488,7 @@ async function publicCover(req:Request,env:Env){
 export default {async fetch(req:Request,env:Env):Promise<Response>{
  try{
   const url=new URL(req.url),path=url.pathname;
-  const cover=path==='/cover-480.webp'||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
+  const cover=['/cover-320.webp','/cover-480.webp','/cover-640.webp'].includes(path)||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
   if(req.method==='GET'&&cover)return await publicCover(req,env);
   if(path.startsWith('/api/'))return await api(req,env);
   return await env.ASSETS.fetch(req);

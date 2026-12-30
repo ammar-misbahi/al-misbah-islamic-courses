@@ -7,7 +7,7 @@ function refreshCover(){
  const hero=document.querySelector<HTMLImageElement>('.campus>img');
  if(!hero)return;
  const version=Date.now();
- hero.srcset=`/cover-480.webp?update=${version} 480w, /ashrafia.webp?cover=1&update=${version} 864w`;
+ hero.srcset=`/cover-320.webp?update=${version} 320w, /cover-480.webp?update=${version} 480w, /cover-640.webp?update=${version} 640w, /ashrafia.webp?cover=1&update=${version} 864w`;
 }
 
 function movePreview(anchor:string){

@@ -7,7 +7,6 @@ const hi={
 "Live on Zoom":"ज़ूम पर लाइव","1 hour daily":"रोज़ एक घंटा","Enrol via WhatsApp":"व्हाट्सऐप पर दाख़िला लें","View fees →":"फ़ीस देखें →","Limited seats":"सीटें सीमित हैं",
 "Mufti Muhammad Ammar Misbahi":"मुफ़्ती मुहम्मद अम्मार मिस्बाही",
 "Starts 1 Ramadan":"पहली रमज़ान से शुरू",
-"Daily afternoon and night classes, with timings based on student preferences.":"रोज़ दोपहर और रात को क्लास होगी। वक़्त बच्चों की सहूलियत से तय होगा।",
 "Join Zoom class":"ज़ूम क्लास में जुड़ें","Meeting ID":"मीटिंग आईडी","What you’ll learn":"आप क्या सीखेंगे?",
 "Admission offer":"दाख़िले पर छूट","30 hours of live teaching":"30 घंटे की लाइव क्लास",
 "Learn with Mufti Muhammad Ammar Misbahi, a specialist in Islamic jurisprudence. Practise wudu and salah, and bring questions beyond the day’s lesson.":"इस्लामी फ़िक़्ह के जानकार मुफ़्ती मुहम्मद अम्मार मिस्बाही से वुज़ू और नमाज़ का सही तरीक़ा सीखें। आप सबक़ से अलग सवाल भी पूछ सकते हैं।",

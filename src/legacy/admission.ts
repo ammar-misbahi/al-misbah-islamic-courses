@@ -1,6 +1,19 @@
 const tr=s=>t(...s.split('|'))
 const reg='Admission form|داخلہ فارم|दाख़िला फ़ॉर्म'
 const draft={}
+const sessionOptions=[
+ {plan:'Morning',label:'Morning|صبح|सुबह',hint:'10:30 AM',icon:'M3 18h18M6 21h12M6 15a6 6 0 0 1 12 0M12 3v3M2 12h2M20 12h2M4 5l2 2M20 5l-2 2'},
+ {plan:'Night',label:'Night|رات|रात',hint:'10:00 PM',icon:'M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13ZM17 3v5M14.5 5.5h5'},
+ {plan:'Either',label:'Either|کوئی ایک|कोई एक',hint:'One slot|ایک وقت|एक समय',icon:'M3 6h17l-4-4M21 18H4l4 4M20 6l-4 4M4 18l4-4'}
+]
+function sessionCards(kind){
+ const title=kind==='schedule'?tr('Choose a time to apply (IST)|درخواست کے لیے وقت منتخب کریں (بھارتی وقت)|आवेदन के लिए समय चुनें (IST)'):tr('Choose one session (IST)|ایک کلاس منتخب کریں (بھارتی وقت)|एक समय चुनें (IST)')
+ return `<div class="session-options"><div class="session-title">${title}</div>
+ <div class="fee-selector" role="group" aria-label="${title}">${sessionOptions.map(({plan,label,hint,icon})=>{
+  const face=`<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg><span class="slot-name">${tr(label)}</span><span class="slot-time" data-time="${plan}" ${plan==='Either'?'':'dir="ltr"'}>${tr(hint)}</span>`
+  return kind==='schedule'?`<a data-apply href="/admission/?batch=${plan}">${face}</a>`:`<button type="button" data-fee-plan="${plan}" aria-pressed="${kind==='fees'&&plan==='Morning'}">${face}</button>`
+ }).join('')}</div></div>`
+}
 const fields=[
 ['student','Student’s full name|طالب علم کا پورا نام|विद्यार्थी का पूरा नाम'],
 ['age','Age group|عمر|उम्र',['Under 18|۱۸ سال سے کم|18 से कम','18 or older|۱۸ سال یا زیادہ|18 या ज़्यादा']],
@@ -9,19 +22,22 @@ const fields=[
 ['city','City|شہر|शहर'],
 ['education','Class or year of study|جماعت یا تعلیمی سال|क्लास या कॉलेज का साल'],
 ['language','Preferred language|پسندیدہ زبان|पसंदीदा भाषा',['Urdu|اردو|उर्दू','Hindi|ہندی|हिन्दी','English|انگریزی|अंग्रेज़ी']],
-['batch','Preferred batch (IST)|پسندیدہ وقت (بھارت)|पसंदीदा समय (भारत)',['Afternoon|دوپہر|दोपहर','Night|رات|रात','Both (afternoon + night)|دوپہر اور رات دونوں|दोनों (दोपहर + रात)']]
+['batch','Preferred batch (IST)|پسندیدہ وقت (بھارت)|पसंदीदा समय (भारत)',sessionOptions.map(o=>o.label)]
 ]
 const guardianText='I am the parent or guardian and approve this application. The WhatsApp number is mine.|میں والد یا سرپرست ہوں اور اس درخواست کی اجازت دیتا ہوں۔ درج نمبر میرا ہے۔|मैं अभिभावक हूँ और इस आवेदन की अनुमति देता/देती हूँ। दिया गया नंबर मेरा है।'
 const consent='I consent to Al Misbah storing my admission details and profile photo privately.|میں المصباح کو داخلے کی معلومات اور تصویر نجی طور پر محفوظ کرنے کی اجازت دیتا ہوں۔|मैं अल मिस्बाह को दाख़िले की जानकारी और फोटो निजी रूप से सुरक्षित रखने की अनुमति देता/देती हूँ।'
-const notice='Your application is sent directly to Al Misbah for review. A guardian must apply for students under 18 using their own number.|آپ کی درخواست براہ راست المصباح کو بھیجی جائے گی۔ نابالغ طلبہ کے لیے سرپرست اپنے نمبر سے درخواست دیں۔|आपका आवेदन सीधे अल मिस्बाह को मिलेगा। 18 साल से कम उम्र के विद्यार्थियों के लिए अभिभावक अपने नंबर से आवेदन करें।'
+const notice='You can apply without signing in. For students under 18, a guardian must apply with their own WhatsApp number.|لاگ ان کے بغیر بھی داخلہ لے سکتے ہیں۔ ۱۸ سال سے کم عمر طلبہ کے لیے سرپرست اپنے واٹس ایپ نمبر سے درخواست دیں۔|आप बिना लॉगिन के आवेदन कर सकते हैं। 18 साल से कम उम्र के लिए अभिभावक अपने WhatsApp नंबर से आवेदन करें।'
 function admissionPanel(){
 return `<section class="wrap admission" id="admission"><div class="center"><div class="tag">Al Misbah</div><h2>${tr(reg)}</h2><p>${t('30-Day Islamic Foundation Course','۳۰ روزہ اسلامی فاؤنڈیشن کورس')}</p></div>
 <div class="ad-grid"><div class="paper"><form id="apply" autocomplete="off"><p>${tr(notice)}</p>
+<div class="chosen-session" hidden><span id="chosenSession"></span><button class="under" id="changeSession" type="button" aria-controls="applicationSlots">${tr('Change|بدلیں|बदलें')}</button></div>
+<div id="applicationSlots">${sessionCards('form')}</div>
+<p class="selected-fee" id="selectedPlanPrice" role="status"></p>
 <div class="inputs">${fields.map(([id,label,opts])=>`<label ${id==='guardian'?'hidden':''}>${tr(label)}${opts?`<select id="${id}" required><option value="">${tr('Select|انتخاب کریں|चुनें')}</option>${opts.map((o,i)=>`<option value="${i}">${tr(o)}</option>`).join('')}</select>`:`<input id="${id}" dir="auto" maxlength="60" ${id==='mobile'?'type="tel" placeholder="98765 43210" autocomplete="tel-national"':'pattern=".*\\S.*"'} ${id==='guardian'?'disabled':''} required>`}</label>`).join('')}</div>
 <label class="agree" hidden><input id="permission" type="checkbox" required disabled>${tr(guardianText)}</label>
 <label class="agree"><input id="agree" type="checkbox" required>${tr(consent)}</label><button type="button" class="under" id="readPrivacy">${tr('Read privacy policy|رازداری کی پالیسی پڑھیں|प्राइवेसी पॉलिसी पढ़ें')}</button>
 <button type="submit" id="submitAdmission" class="btn" disabled>${tr('Submit application|درخواست جمع کریں|आवेदन जमा करें')}</button><p id="applicationStatus" role="status" aria-live="polite">${tr('Checking admission service…|داخلہ سروس چیک ہو رہی ہے…|आवेदन सेवा की जाँच हो रही है…')}</p></form>
-<div hidden id="review" class="success-panel" tabindex="-1"><div class="confetti-layer" aria-hidden="true"></div><div class="success-mark" aria-hidden="true">✓</div><h3>${tr('Congratulations! 🎉|مبارک ہو! 🎉|मुबारक हो! 🎉')}</h3><p class="success-subtitle">${tr('Your application has been received successfully.|آپ کی درخواست کامیابی سے موصول ہو گئی ہے۔|आपका आवेदन सफलतापूर्वक प्राप्त हो गया है।')}</p><div id="savingCard" class="saving-card" hidden><span>${tr('You saved|آپ کی بچت|आपने बचाए')}</span><strong id="savedAmount"></strong><span>${tr('With this special offer|خصوصی رعایت کے ساتھ|इस खास ऑफर में')}</span></div><div class="payment-summary"><div><span>${tr('Course fee|کورس فیس|कोर्स फीस')}</span><strong id="successFee"></strong></div><span class="payment-pending">${tr('Payment pending|ادائیگی باقی ہے|पेमेंट बाकी है')}</span></div><div id="draftText" role="status"></div><p class="payment-note">${tr('One more step! Message Al Misbah on WhatsApp to receive verified payment details and confirm your admission. Do not pay an unverified account.|صرف ایک قدم باقی! تصدیق شدہ ادائیگی کی تفصیل اور داخلے کی تصدیق کے لیے المصباح کو واٹس ایپ کریں۔ غیر مصدقہ اکاؤنٹ پر ادائیگی نہ کریں۔|बस एक कदम और! सही पेमेंट डिटेल और दाख़िले की पुष्टि के लिए अल मिस्बाह को WhatsApp करें। बिना पुष्टि के किसी खाते में भुगतान न करें।')}</p><a class="btn success-pay" id="paymentWhatsApp" target="_blank" rel="noopener noreferrer">${tr('Continue to payment on WhatsApp|واٹس ایپ پر ادائیگی کی تفصیل|WhatsApp पर पेमेंट करें')}</a><div class="success-actions"><button class="under" id="copyId" type="button">${tr('Copy application ID|درخواست آئی ڈی کاپی کریں|आवेदन ID कॉपी करें')}</button><button class="under" id="clearForm">${tr('New application|نئی درخواست|नया आवेदन')}</button></div></div></div>
+<div hidden id="review" class="success-panel" tabindex="-1"><div class="confetti-layer" aria-hidden="true"></div><div class="success-mark" aria-hidden="true">✓</div><h3>${tr('Congratulations! 🎉|مبارک ہو! 🎉|मुबारक हो! 🎉')}</h3><p class="success-subtitle">${tr('Your application has been received successfully.|آپ کی درخواست کامیابی سے موصول ہو گئی ہے۔|आपका आवेदन सफलतापूर्वक प्राप्त हो गया है।')}</p><div id="savingCard" class="saving-card" hidden><span>${tr('You saved|آپ کی بچت|आपने बचाए')}</span><strong id="savedAmount"></strong><span>${tr('With this special offer|خصوصی رعایت کے ساتھ|इस खास ऑफर में')}</span></div><div class="payment-summary"><div><span>${tr('Total fee|کل فیس|कुल फीस')}</span><strong id="successFee"></strong></div><span class="payment-pending">${tr('Payment pending|ادائیگی باقی ہے|पेमेंट बाकी है')}</span></div><div id="draftText" role="status"></div><p class="payment-note">${tr('One more step! Message Al Misbah on WhatsApp to receive verified payment details and confirm your admission. Do not pay an unverified account.|صرف ایک قدم باقی! تصدیق شدہ ادائیگی کی تفصیل اور داخلے کی تصدیق کے لیے المصباح کو واٹس ایپ کریں۔ غیر مصدقہ اکاؤنٹ پر ادائیگی نہ کریں۔|बस एक कदम और! सही पेमेंट डिटेल और दाख़िले की पुष्टि के लिए अल मिस्बाह को WhatsApp करें। बिना पुष्टि के किसी खाते में भुगतान न करें।')}</p><a class="btn success-pay" id="paymentWhatsApp" target="_blank" rel="noopener noreferrer">${tr('Continue to payment on WhatsApp|واٹس ایپ پر ادائیگی کی تفصیل|WhatsApp पर पेमेंट करें')}</a><div class="success-actions"><button class="under" id="copyId" type="button">${tr('Copy application ID|درخواست آئی ڈی کاپی کریں|आवेदन ID कॉपी करें')}</button><button class="under" id="clearForm">${tr('New application|نئی درخواست|नया आवेदन')}</button></div></div></div>
 </div></section>`
 }
 function bindApplication(){

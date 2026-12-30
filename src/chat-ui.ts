@@ -1,8 +1,9 @@
+import {preferences} from './course';
 import {previewMode,startLiveSettings} from './live-settings';
 import type {Socket} from 'socket.io-client';
 
 type Profile={name:string;email:string};
-type Application={student:string;studentCode:string;batch:string;status:string;fee?:number;paid?:number;discount?:number;city?:string;education?:string;language?:string;mobile?:string;guardian?:string;age?:string;email?:string;createdAt:string};
+type Application={student:string;studentCode:string;batch:string;status:string;fee?:number;admissionFee?:number;paid?:number;discount?:number;city?:string;education?:string;language?:string;mobile?:string;guardian?:string;age?:string;email?:string;createdAt:string};
 type Account={user?:Profile;clientId?:string;nonce?:string;applications?:Application[]};
 type Thread=Profile&{id:string;last:string;at:string};
 type Message={thread:string;id:string;body:string;at:string;admin:boolean};
@@ -17,7 +18,10 @@ if(!admin){
  lang=lang||'en';
  document.documentElement.lang=['hi','ur'].includes(lang)?lang:'en';
 }
-const goApply=new URLSearchParams(location.search).get('next')==='admission';
+const params=new URLSearchParams(location.search);
+const goApply=params.get('next')==='admission';
+const session=preferences.find(plan=>plan===params.get('batch'));
+const admissionPath=goApply&&session?'/admission/?batch='+session:'/admission/';
 const root=document.querySelector<HTMLElement>('#chat')!;
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,cls='',value=''){
  const n=document.createElement(tag);n.className=cls;n.textContent=value;return n;
@@ -55,7 +59,7 @@ function unavailable(){
  const text=(en:string,hi:string,ur:string)=>lang==='hi'?hi:lang==='ur'?ur:en;
  card.dir=lang==='ur'?'rtl':'ltr';
  card.append(el('h1','',text('Login unavailable','लॉगिन उपलब्ध नहीं है','لاگ ان دستیاب نہیں ہے')),
-  link('/admission/',text('Apply without signing in →','बिना लॉगिन आवेदन करें →','بغیر لاگ ان درخواست دیں ←')),
+  link(admissionPath,text('Apply without signing in →','बिना लॉगिन आवेदन करें →','بغیر لاگ ان درخواست دیں ←')),
   link('/contact/',text('Contact the teacher','उस्ताद से संपर्क करें','استاد سے رابطہ کریں')));
  panel.replaceChildren(card);
 }
@@ -80,7 +84,7 @@ function login(account:Account){
      slot.textContent='Signing in…';
      try{
       await api('account','POST',{credential});
-      location.replace(goApply?'/admission/':'/chat/');
+      location.replace(goApply?admissionPath:'/chat/');
      }catch(e){fail(e);retry()}
     }});
     slot.replaceChildren();
@@ -89,7 +93,7 @@ function login(account:Account){
    document.head.append(script);
   };
  }else{choice.disabled=true;slot.append(choice)}
- card.append(slot,link('/admission/','Apply without signing in →'),link('/contact/','Contact the teacher'),link('/privacy/','Privacy'));
+ card.append(slot,link(admissionPath,'Apply without signing in →'),link('/contact/','Contact the teacher'),link('/privacy/','Privacy'));
  panel.replaceChildren(card);
 }
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
@@ -106,8 +110,11 @@ function records(side:HTMLElement,account:Account){
   row('City',a.city);row('Education',a.education);row('Language',a.language);
   const paid=a.paid??0,discount=a.discount??0;
   if(typeof a.fee==='number'){
-   row('Course fee',money(a.fee));row('Discount',money(discount));row('Received',money(paid));row('Balance',money(Math.max(0,a.fee-discount-paid)));
-  }else row('Course fee','Pending');
+   if(typeof a.admissionFee==='number'&&a.admissionFee<=a.fee){
+    row('Course fee',money(a.fee-a.admissionFee));row('Admission fee',money(a.admissionFee));
+   }
+   row('Total fee',money(a.fee));row('Discount',money(discount));row('Received',money(paid));row('Balance',money(Math.max(0,a.fee-discount-paid)));
+  }else row('Total fee','Pending');
   item.append(summary,list);side.append(item);
  }
  side.append(link('/admission/','New application →'),link('/privacy/','Privacy & corrections'));

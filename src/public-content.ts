@@ -1,5 +1,5 @@
-import {available,defaultOfferEnd,offerActive,schedule} from './course';
-import {editableSections,feeAt,type SiteSettings} from './shared';
+import {available,offerActive,schedule,sessionTime} from './course';
+import {editableSections,feeQuote,type SiteSettings} from './shared';
 
 const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector);
 // Preserve each translated template so resetting a field restores its original markup.
@@ -7,19 +7,20 @@ const originals=new WeakMap<Element,{html:string;value:string}>();
 const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new WeakMap<HTMLElement,string>();
 
 export function paintHeroFees(site?:SiteSettings){
- const now=new Date();
- for(const [selector,plan] of [['.single-hero','Afternoon'],['.both-hero','Both']]){
+ const q=site&&feeQuote(site,new Date(),'Morning');
+ for(const [selector,amount] of [['.total-hero',q?.fee],['.single-hero',q?.tuition],['.admission-hero',q?.admission]] as const){
   const node=document.querySelector(selector);
   if(!node)continue;
   node.classList.remove('fee-pending');
   node.removeAttribute('aria-busy');
-  node.textContent=site?'₹'+feeAt(site,now,plan).toLocaleString('en-IN'):'—';
+  node.textContent=amount===undefined?'—':'₹'+amount.toLocaleString('en-IN');
  }
 }
-export function applyPublicContent(input:SiteSettings){
+export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  const lang=document.documentElement.lang;
  if(lang==='en')$('#translation-hint')?.remove();
- const c={...input,copy:{...input.copy}};
+ const offline=input.ready===false;
+ const c={...input,admissionOpen:!offline&&input.admissionOpen&&available(input.course,'Either'),copy:{...input.copy}};
  if(lang==='hi'||lang==='ur'){
   const prefix=lang+'.';
   const fallbackKeys=['headline','description','announcement','teacherBio','startDate'] as const;
@@ -45,7 +46,12 @@ export function applyPublicContent(input:SiteSettings){
   const open=c.admissionOpen&&(!choice||available(c.course,choice));
   action.href=open?action.dataset.target:'/contact/';
   const closed=lang==='ur'?'رابطہ کریں':lang==='hi'?'संपर्क करें':'Enquire';
-  if(!open||action.dataset.closed==='1')action.textContent=open?action.dataset.label:choice&&action.id!=='selectFeePlan'?action.dataset.label+' · '+closed:closed;
+  const time=action.querySelector<HTMLElement>('[data-time]');
+  if(time){
+   const slot=time.dataset.time;
+   time.dataset.original??=time.textContent||'';
+   time.textContent=!open?closed:slot==='Night'||slot==='Morning'?sessionTime(c.course,slot):time.dataset.original;
+  }else if(!open||action.dataset.closed==='1')action.textContent=open?action.dataset.label:choice&&action.id!=='selectFeePlan'?action.dataset.label+' · '+closed:closed;
   action.dataset.closed=open?'0':'1';
  }
 
@@ -80,20 +86,25 @@ export function applyPublicContent(input:SiteSettings){
  for(const [key,,,selector] of editableSections)set(selector,c.copy?.[key]);
  set('.hero h1',c.headline);
  set('.hero .lead',c.description);
+ set('[data-teacher-link]',c.copy.teacherName);
  set('#zoom .tag + b',c.startDate);
  set('[data-start]',c.startDate);
  const note=$('#zoom p:nth-of-type(1)');
  if(note)note.hidden=!!c.startDate&&!c.copy.scheduleDate;
- const timing=schedule(c.course);
- if(timing)set('#zoom p:nth-of-type(2)',timing+(c.copy.scheduleTime?' · '+c.copy.scheduleTime:''));
+ const time=$('[data-home-time]');
+ if(time){
+  const options=(['Morning','Night'] as const).filter(slot=>available(c.course,slot));
+  time.textContent=options.length===1?sessionTime(c.course,options[0])+' IST':schedule(c.course);
+ }
  const closed=!c.admissionOpen;
  const fallback=lang==='hi'?'दाख़िला बंद है':lang==='ur'?'داخلے بند ہیں':'Admissions closed';
- const active=offerActive(c.course,new Date());
- const dates=c.course?.offerEnd||defaultOfferEnd;
- const label=lang==='hi'?'कोर्स फ़ीस':lang==='ur'?'کورس فیس':'Course fees';
+ const dates=c.course?.offerEnd;
+ const active=!!dates&&offerActive(c.course,new Date())&&feeQuote(c,new Date(),'Morning').savings>0;
+ const label=lang==='hi'?'दाख़िला खुला है':lang==='ur'?'داخلے جاری ہیں':'Admissions open';
  const end=dates&&new Date(dates).toLocaleDateString(lang+'-IN',{dateStyle:'long',timeZone:'Asia/Kolkata'});
- const promo=closed?(c.copy.closedReason||fallback):!active?label:c.copy.heroOffer||
-  (end?(lang==='hi'?'ऑफर समाप्ति · ':lang==='ur'?'رعایت کی آخری تاریخ · ':'Offer ends ')+end:'');
+ const offer=active&&end?(lang==='hi'?'ऑफर समाप्ति · ':lang==='ur'?'رعایت کی آخری تاریخ · ':'Offer ends ')+end:'';
+ const unavailable=lang==='hi'?'दाख़िले की जानकारी अभी उपलब्ध नहीं है':lang==='ur'?'داخلے کی معلومات فی الحال دستیاب نہیں':'Admission status unavailable';
+ const promo=offline?unavailable:closed?(c.copy.closedReason||fallback):c.copy.heroOffer||offer||label;
  set('.hero .limit',promo);
  set('#fees .split>div:first-child .tag',promo);
 

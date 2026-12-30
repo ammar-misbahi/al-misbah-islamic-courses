@@ -183,11 +183,35 @@ article .cover-study{background:linear-gradient(135deg,#0a5145dd,#042820f0),url(
 @keyframes success-pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
 @media(prefers-reduced-motion:reduce){.confetti-piece,.success-mark{animation:none}.confetti-layer{display:none}}
 
-/* One adaptive fee card with three selectable class times. */
-.bill .fee-selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin:16px 0 20px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
-.bill .fee-selector button{appearance:none;min-width:0;min-height:43px;padding:9px 3px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--sub);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;overflow-wrap:anywhere;transition:background .16s,color .16s}
-.bill .fee-selector button[aria-pressed="true"]{background:#104c3b;color:#fff;border-color:#104c3b;box-shadow:0 2px 6px #0002}
-.bill .fee-selector button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Shared session choices on Fees, Admission and Schedule. */
+.session-options{margin-block:18px 14px;color:var(--ink);text-align:start;container-type:inline-size}
+.session-title{font-size:.94rem;font-weight:600;margin-bottom:10px}
+.fee-selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.fee-selector :is(button,a){position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:114px;appearance:none;border:1px solid color-mix(in srgb,var(--ink) 32%,transparent);border-radius:13px;background:var(--bg);color:var(--ink);font:inherit;text-align:center;text-decoration:none;padding:14px 3px;cursor:pointer;line-height:1.35;transition:background .15s,border-color .15s}
+.fee-selector svg{color:var(--accent);margin-bottom:3px}
+.fee-selector .slot-name{font-size:1.03rem;font-weight:700}
+.fee-selector .slot-time{font-size:.86rem;font-weight:500;font-variant-numeric:tabular-nums}
+.fee-selector :is(button:enabled,a):hover{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.fee-selector [aria-pressed="true"]{background:#084e41;border-color:#ebc77e;color:#fff;box-shadow:0 0 0 1px #dfb770,0 4px 12px #07332818}
+.fee-selector [aria-pressed="true"] svg{color:#ffdb96}
+.fee-selector [aria-pressed="true"]:after{content:"✓";position:absolute;inset-block-start:7px;inset-inline-end:7px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;font:700 13px Arial;background:#ffda93;color:#073328}
+.fee-selector button:disabled{opacity:.62;cursor:not-allowed}
+.fee-selector :focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+.fee-breakdown{border-block:1px solid var(--line);margin:16px 0 12px;padding-block:8px;color:var(--ink)}
+.fee-breakdown>div{display:flex;align-items:baseline;text-align:start;justify-content:space-between;gap:8px;margin:6px 0;font-size:.97rem}
+.fee-breakdown bdi{font-weight:700}
+.fee-total-label{color:var(--sub);font-weight:600;font-size:.92rem}
+@container (max-width:365px){
+ .fee-selector{gap:7px}
+ .fee-selector :is(button,a){min-height:104px}
+ .fee-selector .slot-name{font-size:.9rem}
+ .fee-selector .slot-time{font-size:.77rem}
+ .fee-selector [aria-pressed="true"]:after{inset-block-start:4px;inset-inline-end:4px;width:15px;height:15px;font-size:11px}
+}
+@container (max-width:245px){
+ .fee-selector{grid-template-columns:1fr}
+ .fee-selector :is(button,a){flex-direction:row;flex-wrap:wrap;min-height:52px;padding-inline:20px}
+}
 .bill .fee-quote{text-align:center;padding:0 0 5px}
 .bill .fee-quote>p{margin:0 0 8px;color:var(--sub);font-size:.92rem}
 .bill .fee-quote-prices{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:9px;margin:6px 0}
@@ -197,7 +221,7 @@ article .cover-study{background:linear-gradient(135deg,#0a5145dd,#042820f0),url(
 .bill .fee-quote .fee-savings{color:var(--ink);font-weight:700;font-size:.9rem;margin:0}
 .bill .fee-quote small{margin-top:9px;color:var(--sub)}
 .bill #selectFeePlan{margin-top:14px}
-@media(max-width:380px){.bill .fee-selector button{font-size:.8rem;padding-inline:2px}.bill .fee-selector{margin:12px 0 16px}}
+
 
 /* Course roadmap: compact, chronological rows with readable introductions. */
 #roadmap .roadmap-list{display:grid;grid-template-columns:minmax(0,1fr);gap:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:4px 20px;margin:25px 0 0}

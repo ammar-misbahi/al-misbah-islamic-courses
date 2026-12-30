@@ -17,40 +17,68 @@ const routes={
 function pageLayout({contact,zoom,topics,parts:p}){
  const path=location.pathname.replace(/\/?$/,'/')
  const key=Object.keys(routes).find(k=>routes[k][0]===path)||'missing'
- const edit=key==='home'&&location.search.includes('editorPreview')&&!location.search.includes('pageText')
+ const edit=key==='home'&&location.search.includes('editorPreview')&&!location.search.includes('pageText')&&window.parent!==window
  const link=(k,cls='',label='')=>`<a href="${routes[k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
  const links=keys=>keys.map(k=>link(k)).join('')
- const applyLink=link('admission','btn apply-link')
- const bar=(keys)=>`<div class="wrap pathbar">${keys.map(k=>link(k,'',tr(routes[k][1])+' <span aria-hidden="true">↗</span>')).join('')}</div>`
- const title=txt=>`<section class="wrap page-heading"><div><a href="/">Al Misbah</a> &nbsp; / &nbsp; ${routes[key]?tr(routes[key][1]):'404'}</div><h1>${tr(txt)}</h1><div class="share-tools" data-share></div></section>`
+ const action=['home','join','admission','contact'].includes(key)?'chat':'admission'
+ const headerAction=link(action,action==='chat'?'btn chat-link':'btn apply-link')
+ const navItems=['course','syllabus','teacher','schedule','fees','faq']
+ const navigation=`<div class="mobile-links menu-start">${link('admission','menu-apply')}${link('join','menu-join')}</div>
+  ${links(navItems)}
+  <div class="menu-help">${link('chat',action==='chat'?'mobile-links':'')}
+   <div class="mobile-links">${link('contact')}<a class="menu-whatsapp" href="${contact}">WhatsApp ↗</a></div>
+  </div>`
+ const footerGroup=(name,items)=>`<div class="footlinks"><strong>${tr(name)}</strong>${links(items)}</div>`
+ const footerGroups=footerGroup('Explore|کورس کی تفصیل|कोर्स की जानकारी',['course','syllabus','teacher','schedule'])+
+  footerGroup('Admissions|داخلہ|दाख़िला',['fees','admission','policies','privacy'])+
+  footerGroup('Student help|طلبہ کی مدد|छात्र सहायता',['join','chat','faq','contact'])
+ const nextStep=(route,label)=>`<div class="wrap next-step">${link(route,'under',tr(label)+' <span aria-hidden="true">→</span>')}</div>`
+ const recoveryLinks=(keys)=>`<div class="wrap pathbar">${keys.map(k=>link(k,'',tr(routes[k][1])+' <span aria-hidden="true">↗</span>')).join('')}</div>`
+ const title=txt=>`<section class="wrap page-heading"><h1 ${key==='faq'?'data-faq-title':key==='admission'?'data-admission-title':key==='teacher'?'data-teacher-name':''}>${tr(txt)}</h1><div class="share-tools" data-share></div></section>`
  const info=(heading,body)=>`<article class="info"><h2>${tr(heading)}</h2><p>${body.includes('|')?tr(body):body}</p></article>`
- const session=`<div class="wrap notes"><p data-course-language>${tr('Ask the teacher about the language used in class.|تدریس کی زبان استاد سے معلوم کریں۔|क्लास की भाषा उस्ताद से पूछें।')}</p><p data-session-details>${tr('Confirm the final times in IST and what both sessions cover before paying.|ادائیگی سے پہلے بھارتی وقت اور دونوں کلاسوں کی تفصیل معلوم کریں۔|भुगतान से पहले भारतीय समय और दोनों सेशन की जानकारी पक्की करें।')}</p></div>`
+ const session=`<div class="wrap notes"><p data-course-language></p><p data-session-details>${tr('Each student attends one session. Choose Either if the teacher can assign you a time.|ہر طالب علم ایک کلاس میں شریک ہوگا۔ اگر استاد وقت طے کریں تو کوئی ایک منتخب کریں۔|हर विद्यार्थी एक ही समय पढ़ेगा। अगर उस्ताद समय तय कर सकते हैं तो “कोई एक” चुनें।')}</p></div>`
  const support=`<p data-support-hours>${tr('Send a private WhatsApp message. The teacher will reply when available.|واٹس ایپ پر نجی پیغام بھیجیں۔ استاد فرصت میں جواب دیں گے۔|WhatsApp पर निजी संदेश भेजें। उस्ताद फ़ुरसत में जवाब देंगे।')}</p>`
  const terms=`<p data-course-policies>${tr('Ask about refunds, cancellations, schedule changes, missed classes and recordings before paying. None are guaranteed.|ادائیگی سے پہلے رقم کی واپسی، منسوخی، اوقات، چھوٹی کلاس اور ریکارڈنگ کے بارے میں پوچھیں۔ ان کی ضمانت نہیں ہے۔|फ़ीस देने से पहले रिफ़ंड, रद्द करने, समय बदलने, छूटी क्लास और रिकॉर्डिंग की शर्तें पूछें। इनकी गारंटी नहीं है।')}</p>`
  const learner=()=>learning(topics)
  const roadmapView=()=>roadmap(topics)
- const teacher=()=>`<div class="wrap tutor">${p.mentor()}</div>`
+ const teacher=()=>`<div class="wrap tutor">${p.mentor(key==='teacher')}</div>`
  const ask=topic=>'https://wa.me/916307133237?text='+encodeURIComponent(tr('Assalamu alaikum. |السلام علیکم۔ |अस्सलामु अलैकुम। ')+tr(topic))
- const help=()=>`<div class="wrap notes">${support}<a class="btn" href="${contact}">WhatsApp ↗</a></div>`
- const choose=()=>`<div class="wrap session-picker"><h2>${tr('Choose a preferred session|اپنا پسندیدہ وقت منتخب کریں|अपना पसंदीदा समय चुनें')}</h2><div class="pathbar">${['Afternoon','Night','Both'].map((batch,i)=>`<a data-apply href="/admission/?batch=${batch}">${tr(['Afternoon|دوپہر|दोपहर','Night|رات|रात','Both sessions|دونوں کلاسیں|दोनों सेशन'][i])} ↗</a>`).join('')}</div></div>`
+ const guide=()=>`<section class="wrap enrol-guide">
+  <div class="guide-lead"><div class="tag">${tr('For new students|نئے طلبہ کے لیے|नए विद्यार्थियों के लिए')}</div>
+  <h2>${tr('How admission works|داخلے کا طریقہ|दाख़िला कैसे लें')}</h2>
+  ${link('course','under',tr('Explore the course|کورس کی تفصیل|कोर्स की जानकारी')+' →')}
+  <a class="guide-teacher" href="${routes.teacher[0]}"><img loading="lazy" width="52" height="52" src="/teacher.webp" alt="">
+   <span>${tr('Your teacher|آپ کے مدرس|आपके उस्ताद')}<b data-teacher-link>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی')}</b></span>
+  </a></div>
+  <ol>
+   <li><h3>${tr('Choose one class time|ایک وقت منتخب کریں|एक समय चुनें')}</h3>
+   <p>${tr('Pick morning or night. Choose Either if your teacher can decide.|صبح یا رات کا وقت چنیں۔ اگر استاد وقت طے کریں تو ”کوئی ایک“ منتخب کریں۔|सुबह या रात चुनें। उस्ताद समय तय कर सकते हैं तो “कोई एक” चुनें।')}</p></li>
+   <li><h3>${tr('Send your application|درخواست بھیجیں|आवेदन भेजें')}</h3>
+   <p>${tr('You’ll need a photo and a WhatsApp number. A parent or guardian applies for students under 18.|تصویر اور واٹس ایپ نمبر درکار ہیں۔ ۱۸ سال سے کم عمر کے لیے سرپرست درخواست دیں۔|एक फ़ोटो और WhatsApp नंबर चाहिए। 18 साल से कम उम्र के लिए अभिभावक आवेदन करें।')}</p></li>
+   <li><h3>${tr('Confirm with your teacher|استاد سے تصدیق کریں|उस्ताद से पुष्टि करें')}</h3>
+   <p>${tr('Send your application ID on WhatsApp. Confirm your place and the teacher’s QR code before paying.|درخواست کا نمبر واٹس ایپ پر بھیجیں۔ فیس دینے سے پہلے سیٹ اور استاد کے کیو آر کوڈ کی تصدیق کریں۔|आवेदन ID WhatsApp पर भेजें। फ़ीस देने से पहले सीट और उस्ताद के QR कोड की पुष्टि करें।')}</p></li>
+  </ol></section>`
+ // The editor preview still mounts every editable section for the existing controls.
+ const editorSections=()=>teacher()+learner()+p.schedule()+session+p.topics()+roadmapView()+p.fees()+admissionPanel()+p.faq()+'<div class="wrap notes">'+terms+support+'</div>'+p.social()
+ const lessons=()=>`<div class="wrap lesson-views"><a href="#topics">${tr('Lessons|اسباق|सबक़')}</a><a href="#roadmap">${tr('30-day plan|۳۰ دن کا منصوبہ|30 दिन का प्लान')}</a></div>`+p.topics()+roadmapView()
  const pages={
-  home:()=>p.hero()+bar(['course','schedule','syllabus','join'])+teacher()+learner()+
-   (edit?p.schedule()+session+p.topics()+roadmapView()+p.fees()+admissionPanel()+p.faq()+'<div class="wrap notes">'+terms+support+'</div>':'')+p.social(),
+  home:()=>p.hero()+guide()+(edit?editorSections():''),
   course:()=>title('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामी फ़ाउंडेशन कोर्स')+
-   `<div class="wrap course-pair"><img src="/al-misbah-quran.jpg" alt=""><div><b>${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</b><p>${tr('A practical introduction to faith, purification, prayer and fasting for school and college students. Bring your own questions every day.|اسکول اور کالج کے طلبہ کے لیے عقیدہ، طہارت، نماز اور روزے کی عملی تعلیم۔ روزانہ سوال پوچھیں۔|स्कूल और कॉलेज के छात्रों के लिए ईमान, पाकी, नमाज़ और रोज़े की बुनियादी तालीम। हर दिन अपने सवाल पूछें।')}</p>${applyLink}</div></div>`+
-   bar(['syllabus','fees','schedule'])+p.schedule()+session+learner()+teacher()+p.topics()+p.faq(),
-  teacher:()=>title('Meet your teacher|اپنے استاد سے ملیں|अपने उस्ताद से मिलें')+teacher()+
-    '<div class="wrap prose">'+info('Education at Al Jamiatul Ashrafia|جامعہ اشرفیہ میں تعلیم|जामिया अशरफ़िया में तालीम','Mufti Muhammad Ammar Misbahi studied in Mubarakpur, completing Hifz of the Qur’an and specialising in Islamic jurisprudence and Ifta.|مفتی محمد عمار مصباحی نے مبارک پور میں حفظ قرآن اور فقہ و افتاء کی تعلیم حاصل کی۔|मुफ़्ती मुहम्मद अम्मार मिस्बाही ने मुबारकपुर में हिफ़्ज़ किया और फ़िक़्ह व इफ़्ता की पढ़ाई की।')+
-    info('Teaching experience|تدریس کا تجربہ|पढ़ाने का अनुभव','After nine years of Dars-e-Nizami study, he specialised in Ifta. He has also taught Dars-e-Nizami students. Al Misbah offers this course independently. Ashrafia is his place of study.|درس نظامی کی نو سالہ تعلیم کے بعد افتاء میں تخصص کیا۔ آپ نے درس نظامی کے طلبہ کو پڑھایا بھی ہے۔ یہ کورس المصباح کا ہے۔ اشرفیہ آپ کی درس گاہ ہے۔|नौ साल दर्स-ए-निज़ामी पढ़ने के बाद उन्होंने इफ़्ता में तख़स्सुस किया। उन्होंने दर्स-ए-निज़ामी के छात्रों को भी पढ़ाया है। यह कोर्स अल मिस्बाह का है। अशरफ़िया उनकी पढ़ाई की जगह है।')+
-    info('Daily questions|روزانہ کے سوالات|रोज़ के सवाल',dailyQuestions())+'</div>'+learner()+bar(['course','syllabus','contact']),
-  syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+p.topics()+roadmapView()+bar(['course','fees','admission']),
-  schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+choose()+bar(['fees','contact']),
-  fees:()=>title('Choose your session|اپنی کلاس منتخب کریں|अपना सेशन चुनें')+p.fees()+session+'<div class="wrap notes">'+terms+'</div>'+bar(['schedule','policies','contact']),
-  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+admissionPanel()+bar(['fees','privacy','policies','contact']),
-  faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+p.faq()+bar(['contact','policies','schedule']),
-  join:()=>title('Join your Zoom class|زوم کلاس میں شامل ہوں|अपनी Zoom क्लास जॉइन करें')+p.schedule()+session+'<div class="wrap prose">'+
+   `<div class="wrap course-pair"><img src="/al-misbah-quran.jpg" alt=""><div><b>${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</b><p>${tr('A practical introduction to faith, purification, prayer and fasting for school and college students. Bring your own questions every day.|اسکول اور کالج کے طلبہ کے لیے عقیدہ، طہارت، نماز اور روزے کی عملی تعلیم۔ روزانہ سوال پوچھیں۔|स्कूल और कॉलेज के छात्रों के लिए ईमान, पाकी, नमाज़ और रोज़े की बुनियादी तालीम। हर दिन अपने सवाल पूछें।')}</p>${link('syllabus','btn',tr('See the syllabus|نصاب دیکھیں|सिलेबस देखें')+' →')}</div></div>`+
+   learner()+nextStep('fees','See fees and choose a batch|فیس دیکھیں اور وقت منتخب کریں|फ़ीस देखें और बैच चुनें'),
+  teacher:()=>title('Mufti Muhammad Ammar Misbahi|مفتی محمد عمار مصباحی|मुफ़्ती मुहम्मद अम्मार मिस्बाही')+teacher()+
+    '<div class="wrap prose">'+info('Education at Al Jamiatul Ashrafia|جامعہ اشرفیہ میں تعلیم|जामिया अशरफ़िया में तालीम','Maulana Ammar Misbahi grew up in Mubarakpur, in the Azamgarh district of Uttar Pradesh. At Al Jamiatul Ashrafia (also spelled Ashrafiya), he memorised the Qur’an and spent nine years studying Dars-e-Nizami.|مولانا عمار مصباحی کی پرورش اتر پردیش کے ضلع اعظم گڑھ کے قصبے مبارک پور میں ہوئی۔ جامعہ اشرفیہ مبارک پور میں انہوں نے قرآن کریم حفظ کیا اور نو سال درس نظامی کی تعلیم حاصل کی۔|मौलाना अम्मार मिस्बाही की परवरिश उत्तर प्रदेश के आज़मगढ़ ज़िले के मुबारकपुर में हुई। जामिया अशरफ़िया मुबारकपुर में उन्होंने क़ुरआन हिफ़्ज़ किया और नौ साल दर्स-ए-निज़ामी पढ़ा।')+
+    info('Teaching experience|تدریس کا تجربہ|पढ़ाने का अनुभव','After specialising in Islamic jurisprudence and Ifta, he taught Dars-e-Nizami students. He now teaches the online foundation course offered independently by Al Misbah.|فقہ و افتاء میں تخصص کے بعد انہوں نے درس نظامی کے طلبہ کو پڑھایا۔ اب وہ المصباح کا آن لائن فاؤنڈیشن کورس بھی پڑھاتے ہیں۔ یہ المصباح کا اپنا کورس ہے۔|फ़िक़्ह और इफ़्ता में तख़स्सुस के बाद उन्होंने दर्स-ए-निज़ामी के छात्रों को पढ़ाया। अब वे अल मिस्बाह का ऑनलाइन फ़ाउंडेशन कोर्स भी पढ़ाते हैं। यह अल मिस्बाह का अपना कोर्स है।')+
+    '</div>'+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
+  syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+lessons()+nextStep('schedule','See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
+  schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+nextStep('fees','Check the full fee|مکمل فیس دیکھیں|पूरी फ़ीस देखें'),
+  fees:()=>title('Course fees|کورس فیس|कोर्स फ़ीस')+p.fees(),
+  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+admissionPanel(),
+  faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
+  join:()=>title('Join your Zoom class|زوم کلاس میں شامل ہوں|अपनी Zoom क्लास जॉइन करें')+'<div class="wrap prose join-guide">'+
    info('Before class|کلاس سے پہلے|क्लास से पहले','After confirmation, use your registered WhatsApp number to request the private invite. For a child, use the guardian’s number.|داخلے کی تصدیق کے بعد رجسٹرڈ واٹس ایپ نمبر سے لنک مانگیں۔ بچوں کے لیے سرپرست کا نمبر استعمال کریں۔|दाख़िले की पुष्टि के बाद अपने रजिस्टर्ड WhatsApp नंबर से निजी लिंक माँगें। बच्चों के लिए अभिभावक का नंबर इस्तेमाल करें।')+
-   info('At class time|کلاس کے وقت|क्लास के समय','Open the invite in Zoom. Enter the passcode if prompted. Keep the link private and mute your microphone until you speak.|لنک زوم میں کھولیں، ضرورت ہو تو پاس کوڈ ڈالیں۔ لنک نجی رکھیں اور بات کرنے تک مائیک بند رکھیں۔|Zoom में लिंक खोलें। ज़रूरत हो तो पासकोड डालें। लिंक निजी रखें और बोलने तक माइक बंद रखें।')+`<a class="under direct-help" href="${zoom}">${tr('Didn’t get your link? Message the teacher|لنک نہیں ملا؟ استاد کو پیغام بھیجیں|लिंक नहीं मिला? उस्ताद को संदेश भेजें')}</a></div>`+bar(['contact','faq']),
+   `<a class="btn request-invite" href="${zoom}">${tr('Request Zoom link on WhatsApp|واٹس ایپ پر زوم لنک مانگیں|WhatsApp पर Zoom लिंक माँगें')}</a>`+
+   info('At class time|کلاس کے وقت|क्लास के समय','Open the invite in Zoom. Enter the passcode if prompted. Keep the link private and mute your microphone until you speak.|لنک زوم میں کھولیں، ضرورت ہو تو پاس کوڈ ڈالیں۔ لنک نجی رکھیں اور بات کرنے تک مائیک بند رکھیں۔|Zoom में लिंक खोलें। ज़रूरत हो तो पासकोड डालें। लिंक निजी रखें और बोलने तक माइक बंद रखें।')+'</div>'+nextStep('schedule','Check class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
   contact:()=>title('Message the teacher|استاد سے رابطہ|उस्ताद से संपर्क')+`<div class="wrap notes">${support}<bdi dir="ltr">+91 6307133237</bdi></div><div class="wrap contact-list">${[
    ['Course enquiry|کورس کی معلومات|कोर्स की जानकारी',contact],
    ['Help with an application|درخواست میں مدد|आवेदन में मदद',ask('I need help with my application. What details do you need?|میری درخواست میں مدد کے لیے کیا معلومات چاہئیں؟|आवेदन में मदद के लिए क्या जानकारी चाहिए?')],
@@ -58,13 +86,13 @@ function pageLayout({contact,zoom,topics,parts:p}){
    ['I need my class link|کلاس کا لنک چاہیے|क्लास का लिंक चाहिए',zoom],
    ['Private question|نجی سوال|निजी सवाल',ask('How can I ask a private question?|میں نجی سوال کیسے پوچھوں؟|मैं निजी सवाल कैसे पूछूँ?')]
    ].map(([text,href])=>`<a href="${href}">${tr(text)} <span>WhatsApp ↗</span></a>`).join('')}</div>`+p.social(),
-  privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+(tr(notice)+'|'+t(...policyText)).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+help(),
+  privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+t(...policyText).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+nextStep('contact','Ask about your data|اپنی معلومات کے بارے میں پوچھیں|अपनी जानकारी के बारे में पूछें'),
   policies:()=>title('Course policies|کورس کے اصول|कोर्स के नियम')+'<div class="wrap prose">'+terms+
     info('Payment and admission|فیس اور داخلہ|फ़ीस और दाख़िला','Confirm your place and amount with the teacher on WhatsApp. Pay only to the teacher’s verified QR. Submitting a form does not reserve a seat.|استاد سے واٹس ایپ پر سیٹ اور رقم کی تصدیق کریں۔ فیس صرف استاد کے تصدیق شدہ کیو آر پر دیں۔ صرف فارم سے سیٹ پکی نہیں ہوتی۔|WhatsApp पर उस्ताद से सीट और फ़ीस पक्की करें। सिर्फ़ उनके सत्यापित QR पर भुगतान करें। फ़ॉर्म से सीट पक्की नहीं होती।')+
-    info('Class conduct|کلاس کے آداب|क्लास के नियम','Keep class links private. Do not record classmates or share personal questions in the group.|لنک نجی رکھیں۔ دوسروں کو ریکارڈ نہ کریں اور گروپ میں ذاتی سوالات نہ بھیجیں۔|लिंक निजी रखें। दूसरों की रिकॉर्डिंग न करें और समूह में निजी सवाल साझा न करें।')+'</div>'+bar(['privacy','faq','contact']),
-  missing:()=>title('Page not found|صفحہ نہیں ملا|पेज नहीं मिला')+bar(['home','course','contact'])
+    info('Class conduct|کلاس کے آداب|क्लास के नियम','Keep class links private. Do not record classmates or share personal questions in the group.|لنک نجی رکھیں۔ دوسروں کو ریکارڈ نہ کریں اور گروپ میں ذاتی سوالات نہ بھیجیں۔|लिंक निजी रखें। दूसरों की रिकॉर्डिंग न करें और समूह में निजी सवाल साझा न करें।')+'</div>'+nextStep('contact','Ask about course policies|کورس کے اصول معلوم کریں|कोर्स के नियमों के बारे में पूछें'),
+  missing:()=>title('Page not found|صفحہ نہیں ملا|पेज नहीं मिला')+recoveryLinks(['home','course','contact'])
  }
- return {links,applyLink,body:pages[key]()}
+ return {navigation,headerAction,footerGroups,body:pages[key]()}
 }
 
 function addShare(box,path){
@@ -95,11 +123,43 @@ function openQuestion(){
 }
 function bindPageLinks(){
  const share=document.querySelector('[data-share]')
- if(share)addShare(share,location.pathname)
+ if(share){
+  const toggle=document.createElement('button')
+  toggle.type='button'
+  toggle.className='share-toggle'
+  toggle.textContent=tr('Share|شیئر کریں|शेयर करें')
+  const panel=document.createElement('div')
+  panel.id='share-options'
+  toggle.setAttribute('aria-controls',panel.id)
+  const display=open=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open))}
+  display(false)
+  toggle.onclick=()=>display(panel.hidden)
+  share.onfocusout=e=>{if(!share.contains(e.relatedTarget))display(false)}
+  share.onkeydown=e=>{if(e.key==='Escape'){display(false);toggle.focus()}}
+  share.append(toggle,panel)
+  addShare(panel,location.pathname)
+ }
+ syncLessonView()
  document.querySelectorAll('#faq details').forEach((node,i)=>{
   node.id='question-'+(i+1)
   if(location.hash==='#'+node.id)node.open=true
   addShare(node,'/faq/#'+node.id)
  })
  openQuestion()
+}
+
+function syncLessonView(){
+ const tabs=document.querySelector('.lesson-views')
+ if(!tabs)return
+ const plan=location.hash==='#roadmap'
+ document.getElementById('topics').hidden=plan
+ document.getElementById('roadmap').hidden=!plan
+ for(const a of tabs.querySelectorAll('a')){
+  if((a.hash==='#roadmap')===plan)a.setAttribute('aria-current','location')
+  else a.removeAttribute('aria-current')
+ }
+}
+function changeLessonView(){
+ syncLessonView()
+ if(['#topics','#roadmap'].includes(location.hash))document.querySelector('.lesson-views')?.scrollIntoView({block:'start'})
 }

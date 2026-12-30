@@ -1,5 +1,5 @@
 import type {SiteSettings} from './shared';
-import type {Course} from './course';
+import {defaultTimes,slots,type Course} from './course';
 
 export function courseControls(container:HTMLElement,group:string,site:SiteSettings,change:()=>void){
  if(!['Admissions','Fees'].includes(group))return;
@@ -12,25 +12,26 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   const row=document.createElement('label');row.textContent=label;
   const input=options.length?document.createElement('select'):document.createElement('input');
   if(input instanceof HTMLSelectElement)for(const value of options)input.add(new Option(value,value));
-  else {input.type=type;if(type==='number'){input.min='1';input.max='9999999'}}
-  input.value=site.course?.[key]||options[0]||'';input.id='course-'+key;
+  else {input.type=type;if(type==='number'){input.min=key==='admissionFee'?'0':'1';input.max='9999999'}}
+  if(input instanceof HTMLInputElement&&key==='admissionFee')input.placeholder='99';
+  input.value=site.course?.[key]||options[0]||((key==='morningTime'||key==='nightTime')?defaultTimes[key]:'');input.id='course-'+key;
   input.oninput=()=>{site.course={...site.course,[key]:input.value};change()};
   row.append(input);box.append(row);
  }
  const help=document.createElement('p');
  if(group==='Admissions'){
   add('mode','Course availability','',['open','enquiry','full','closed']);
-  for(const slot of ['Afternoon','Night'] as const){
+  for(const slot of slots){
    add(slot,slot+' availability','',['open','full','closed']);
-   add(slot==='Night'?'nightTime':'afternoonTime',slot+' start (IST)','time');
-   add(slot==='Night'?'nightLimit':'afternoonLimit',slot+' seat limit (optional)','number');
+   add(slot==='Night'?'nightTime':'morningTime',slot+' start (IST)','time');
+   add(slot==='Night'?'nightLimit':'morningLimit',slot+' seat limit (optional)','number');
   }
-  help.textContent='Set a start time to accept applications for each session. Both requires two available sessions. Only approved students occupy seats. Blank limits mean unlimited seats.';
+  help.textContent='Defaults are 10:30 AM and 10:00 PM IST. For Either, assign one session before approval. Only approved students occupy seats. Blank limits mean unlimited seats.';
  }else{
-  add('regularSingle','Regular single fee (₹, default 1,499)','number');
-  add('regularBoth','Regular both fee (₹, default 2,999)','number');
+  add('admissionFee','One-time admission fee (₹, default 99)','number');
+  add('regularSingle','Regular course fee outside offer (₹, default 786)','number');
   add('offerStart','Offer from (IST)','date');add('offerEnd','Offer through (IST)','date');
-  help.textContent='With an end date, the plan fees above apply only during the offer. After expiry the regular prices apply. Leave dates blank to keep existing pricing rules.';
+  help.textContent='The admission fee is added once. With an offer end date, the course fee applies during the offer and the regular fee applies outside it. Leave dates blank for a fixed price.';
  }
  box.append(help);
  if(group==='Fees')container.append(box);else container.querySelector('h2')?.after(box);
