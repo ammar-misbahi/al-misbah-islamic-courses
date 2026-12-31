@@ -12,7 +12,7 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   const row=document.createElement('label');row.textContent=label;
   const input=options.length?document.createElement('select'):document.createElement('input');
   if(input instanceof HTMLSelectElement)for(const value of options)input.add(new Option(value,value));
-  else {input.type=type;if(type==='number'){input.min=key==='admissionFee'?'0':'1';input.max='9999999'}}
+  else {input.type=type;if(type==='number'){input.inputMode='numeric';input.min=key==='admissionFee'?'0':'1';input.max='9999999'}}
   if(input instanceof HTMLInputElement&&key==='admissionFee')input.placeholder='99';
   input.value=site.course?.[key]||options[0]||((key==='morningTime'||key==='nightTime')?defaultTimes[key]:'');input.id='course-'+key;
   input.oninput=()=>{site.course={...site.course,[key]:input.value};change()};
@@ -34,5 +34,5 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   help.textContent='The admission fee is added once. With an offer end date, the course fee applies during the offer and the regular fee applies outside it. Leave dates blank for a fixed price.';
  }
  box.append(help);
- if(group==='Fees')container.append(box);else container.querySelector('h2')?.after(box);
+ if(group==='Fees')container.querySelector('.edit-field')?.after(box);else container.querySelector('.check')?.after(box);
 }

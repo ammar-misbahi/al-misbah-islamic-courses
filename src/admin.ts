@@ -1,3 +1,4 @@
+import {bindStudio,studioLayout,labels,organiseFields,pageFor} from './studio-layout';
 import {textStudio} from './text-studio';
 import {courseControls} from './course-controls';
 import {slots} from './course';
@@ -6,6 +7,11 @@ import {compress} from './photo';
 type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
 type Summary={dueCount?:number;linkPending?:number;cleanupPending?:number;scheduleTime?:string;total:number;pending:number;approved:number;rejected:number;today:number;photoBytes:number;photos:number};
 const root=document.querySelector<HTMLElement>('#admin')!;
+let directPage=new URLSearchParams(location.search).get('edit');
+const directLanguage=new URLSearchParams(location.search).get('lang');
+function editorHint(show:boolean){
+ try{if(show)localStorage.setItem('admin-editor','1');else localStorage.removeItem('admin-editor')}catch{}
+}
 const escape=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let batchFilter='';
@@ -19,6 +25,7 @@ function pageFromLocation(){
 }
 let loadRevision=0;
 let editorDirty=()=>false;
+let disposeStudio=()=>{};
 function canLeaveEditor(){
  return !editorDirty()||window.confirm('Leave the editor and discard unpublished changes?');
 }
@@ -78,7 +85,7 @@ function loader(label:string){
  }else if(selected==='Payments'){
   body=stats(true)+'<section class="panel rev-panel">'+placeholder('title')+tools+placeholder('field')+'<div class="rev-scroll"><div class="rev-canvas">'+placeholder('chart')+'</div></div></section>';
  }else if(selected==='Website editor'){
-  body='<div class="studio-top">'+placeholder('tool').repeat(2)+'</div><div class="editor-layout"><div class="panel edit-panel">'+placeholder('field')+placeholder('title')+placeholder('field').repeat(4)+'</div><div class="preview-panel">'+placeholder('preview')+'</div></div>';
+  return pendingLayout(label,'<div class="panel studio-loading">'+placeholder('title')+placeholder('field').repeat(8)+'</div>');
  }else if(selected==='Storage'){
   body='<div class="storage-toolbar">'+placeholder('name')+placeholder('tool')+'</div><div class="daily-plan">'+placeholder('title')+'</div><div class="storage-grid">'+('<div class="panel storage-card">'+placeholder('title')+placeholder('field').repeat(4)+'</div>').repeat(2)+'</div>';
  }else body=stats()+tools+'<div class="panel"><h2>Recent applications</h2>'+pendingRows()+'</div>';
@@ -91,7 +98,7 @@ function login(message='',ready=true){if(location.pathname.replace(/\/+$/,'')!==
  const setVisible=(show:boolean)=>{password.type=show?'text':'password';eye.innerHTML=show?eyeOffIcon:eyeIcon;eye.setAttribute('aria-label',show?'Hide password':'Show password');eye.setAttribute('aria-pressed',String(show));eye.title=show?'Hide password':'Show password'};
  setVisible(false);eye.onclick=()=>setVisible(password.type==='password');
  $('#login').addEventListener('submit',async e=>{e.preventDefault();setVisible(false);const f=new FormData(e.target as HTMLFormElement),b=$<HTMLButtonElement>('#signIn');if(b.disabled)return;b.disabled=true;b.classList.add('is-loading');b.setAttribute('aria-busy','true');b.textContent='Signing in…';try{await api('admin/login','POST',Object.fromEntries(f));await shell();}catch(e){$('#message').textContent=(e as Error).message;b.disabled=false;b.classList.remove('is-loading');b.removeAttribute('aria-busy');b.textContent='Sign in'}})}
-function frame(){root.innerHTML='<div class="shell"><aside class="sidebar">'+brand+'<div class="nav">'+['Overview','Students','Payments','Website editor','Storage'].map(n=>'<button data-page="'+n+'" class="'+(n===selected?'active':'')+'">'+n+'</button>').join('')+'<a class="nav-chat" href="/admin/chat/">Chat</a></div><div class="sidebar-actions"><a href="/">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside><main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main></div>';document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));$('#logout').onclick=async()=>{try{await api('admin/logout','POST');loadRevision++;history.replaceState(null,'','/admin/login/');login()}catch(e){$('#message').textContent=(e as Error).message}};}
+function frame(){disposeStudio();root.innerHTML='<div class="shell"><aside class="sidebar">'+brand+'<div class="nav">'+['Overview','Students','Payments','Website editor','Storage'].map(n=>'<button data-page="'+n+'" class="'+(n===selected?'active':'')+'">'+n+'</button>').join('')+'<a class="nav-chat" href="/admin/chat/">Chat</a></div><div class="sidebar-actions"><a href="/">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside><main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main></div>';document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));$('#logout').onclick=async()=>{if(!canLeaveEditor())return;try{await api('admin/logout','POST');editorHint(false);disposeStudio();loadRevision++;history.replaceState(null,'','/admin/login/');login()}catch(e){$('#message').textContent=(e as Error).message}};}
 const heading=(eyebrow:string,title:string,desc:string)=>'<div class="top"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1><p>'+desc+'</p></div></div>';
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
 const pill=(s:string)=>'<span class="pill '+escape(s)+'">'+escape(s)+'</span>';
@@ -515,78 +522,210 @@ async function payments(rev:number){
 async function editor(rev:number){
  let site=await api<SiteSettings>('admin/settings');if(rev!==loadRevision)return;site.copy=site.copy||{};
  const general=[['headline','Home','Homepage headline'],['description','Home','Introduction'],['announcement','Home','Announcement'],['teacherBio','About','Short teacher bio'],['startDate','Schedule','Start date label'],['singleFee','Fees','Course fee (₹, default 786)'],['contact','Social','WhatsApp contact']];
- const groups=['Home','About','Schedule','Curriculum','Fees','Admissions','FAQ','Social'];const anchor:Record<string,string>={Home:'#top',About:'about',Schedule:'#zoom',Curriculum:'#topics',Fees:'#fees',Admissions:'#admission',FAQ:'#faq',Social:'#social'};
+ const groups=['Home','About','Schedule','Curriculum','Fees','Admissions','FAQ','Social'];
  let group='Home',editLang='en';let initial:Record<string,string>={};const baseFields=[...general,...editableSections];
  const translated=baseFields.filter(([k])=>!['singleFee','fee','contact'].includes(k));
  const all=[...baseFields,...['hi','ur'].flatMap(lang=>translated.map(([key,group,label])=>[lang+'.'+key,group,(lang==='hi'?'Hindi':'Urdu')+' · '+label]))];let publishing=false;let publishedSignature=settingsSignature(site);
- $('#view').innerHTML=viewHeading()+'<div class="studio-top"><button class="btn" id="publish">Save &amp; publish</button><a class="btn secondary" href="/" target="_blank" rel="noopener">Open live site ↗</a><span class="editor-state" id="editState" role="status" aria-live="polite">Live content · no unsaved changes</span></div><div class="editor-layout"><div class="panel edit-panel"><div class="section-tabs">'+groups.map(g=>'<button data-group="'+g+'">'+g+'</button>').join('')+'</div><label>Content language<select id="editLang"><option value="en">English</option><option value="hi">हिन्दी</option><option value="ur">اردو</option></select></label><div id="fields"></div><button class="btn publish-section" id="publishSection">Save &amp; publish changes</button><div class="hero-editor"><h3>Homepage image</h3><img id="heroThumb" alt="Current homepage image" src="/cover-480.webp"><label>Choose new photo<input type="file" id="heroPhoto" accept="image/jpeg,image/png,image/webp"></label><div class="toolbar"><button class="btn" id="saveHero">Publish photo</button><button class="btn secondary" id="resetHero">Restore</button></div></div></div><div class="preview-panel"><div class="preview-toolbar"><strong>Live preview</strong><span id="previewState">Preview · live content</span><button class="under" id="mobilePreview">Mobile</button></div><iframe id="sitePreview" title="Website preview" ></iframe></div></div>';
+ $('#view').innerHTML=studioLayout();
+ const root=$('.studio');
+ const pub=$<HTMLButtonElement>('#publish');
+ const photo=$<HTMLInputElement>('#heroPhoto');
  const iframe=$<HTMLIFrameElement>('#sitePreview');
  let previewReady=false;
+ const language=$<HTMLSelectElement>('#editLang');
+ const connected=new WeakSet<Document>();
+ function connectLanguage(){
+  const doc=iframe.contentDocument;
+  if(!doc||doc.URL==='about:blank'||connected.has(doc))return;
+  connected.add(doc);
+  const sync=(lang:string)=>{
+   if(lang===editLang||!['en','hi','ur'].includes(lang))return;
+   language.value=lang;language.dispatchEvent(new Event('change'));
+  };
+  doc.addEventListener('change',event=>{
+   const field=event.target as HTMLSelectElement|null;
+   if(field?.id!=='lang')return;
+   event.stopImmediatePropagation();sync(field.value);
+  },{capture:true});
+  // The public selector can be used before the last image in the frame loads.
+  const lang=doc.querySelector<HTMLSelectElement>('#lang')?.value;
+  if(lang)sync(lang);
+ }
+
  const ready=(event:MessageEvent)=>{
   if(!iframe.isConnected||rev!==loadRevision){window.removeEventListener('message',ready);return}
   if(event.source===iframe.contentWindow&&event.origin===location.origin&&event.data?.type==='almisbah-ready'){
-   previewReady=true;push(true);
+   previewReady=true;connectLanguage();push();
   }
  };
  window.addEventListener('message',ready);
- const status=(text:string,kind='')=>{const n=$('#editState');if(n){n.textContent=text;n.className='editor-state '+kind}const p=$('#previewState');if(p)p.textContent=kind==='dirty'?'Preview · unsaved changes':kind==='error'?'Preview · check publication':'Preview · '+(kind==='success'?'published':'live content')};
+ const status=(text:string,kind='')=>{
+  root.classList.toggle('has-update',!!kind);
+  const n=$('#editState');
+  n.textContent=text;n.className='editor-state '+kind;
+  $('#previewState').textContent=kind==='dirty'?'Unsaved preview':kind==='error'?'Check changes':kind==='success'?'Published':'Live content';
+  pub.disabled=publishing||!kind;
+  pub.textContent=publishing?'Publishing…':'Publish';
+ };
  const signal=(type:'settings'|'image')=>{const data={type,at:Date.now()};try{const channel=new BroadcastChannel('almisbah-public-update');channel.postMessage(data);channel.close()}catch{}try{localStorage.setItem('almisbah-public-update',JSON.stringify(data))}catch{}};
- editorDirty=()=>{if(rev!==loadRevision)return false;try{return settingsSignature(site)!==publishedSignature}catch{return true}};
+ editorDirty=()=>{if(rev!==loadRevision)return false;try{return !!photo.files?.length||settingsSignature(site)!==publishedSignature}catch{return true}};
  window.onbeforeunload=()=>editorDirty()?'Unsaved changes':undefined;
- const changed=()=>{let dirty=true;try{dirty=settingsSignature(site)!==publishedSignature}catch{}status(dirty?'Unsaved changes · publish to make live':'Live content · no unsaved changes',dirty?'dirty':'')};
- const busy=(value:boolean)=>{publishing=value;document.querySelectorAll<HTMLButtonElement|HTMLInputElement|HTMLTextAreaElement>('.text-studio input,.text-studio button,.text-studio textarea,.text-studio select,#publish,#publishSection,#fields input,#fields select,#fields textarea,#fields button,[data-group]').forEach(n=>n.disabled=value);const b=$('#publish');language.disabled=value;if(b){b.textContent=value?'Publishing…':'Save & publish';b.classList.toggle('is-loading',value);b.setAttribute('aria-busy',String(value))}const section=$('#publishSection');if(section){section.textContent=value?'Publishing…':'Save & publish changes';section.classList.toggle('is-loading',value);section.setAttribute('aria-busy',String(value))}};
+ const changed=()=>{let dirty=true;try{dirty=settingsSignature(site)!==publishedSignature}catch{}status(dirty?'Unpublished changes':'No changes',dirty?'dirty':'')};
+ const busy=(value:boolean)=>{
+  publishing=value;root.inert=value;
+  pub.disabled=value||!$('#editState').matches('.dirty,.error');
+  pub.textContent=value?'Publishing…':'Publish';
+  pub.classList.toggle('is-loading',value);pub.setAttribute('aria-busy',String(value));
+ };
  const feeSummary=()=>{
   const q=feeQuote(site,new Date(),'Morning');
   return money(q.tuition)+' + '+money(q.admission)+' = '+money(q.fee);
  };
  const previewFee=()=>{const fee=$('#previewFee');if(!fee)return;try{normalizeFeeInput(site.singleFee);if(site.course?.admissionFee)normalizeFeeInput(site.course.admissionFee);fee.textContent=feeSummary();}catch{fee.textContent='Enter a valid fee'}};
 
- const push=(move=false)=>{if(previewReady)iframe.contentWindow?.postMessage({type:'almisbah-editor',settings:site,anchor:move&&$<HTMLSelectElement>('#previewPage').value==='all'?anchor[group]:undefined},location.origin)};
- const draw=()=>{document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b=>b.classList.toggle('on',b.dataset.group===group));
- $('#fields').innerHTML='<h2>'+group+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Total per student</span><strong id="previewFee">'+feeSummary()+'</strong><small>Course fee + admission fee · updates the homepage, fees page and future admissions. Save &amp; publish below to update the public site.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(([key,section])=>section===group&&(['fee','singleFee','contact'].includes(key)||(editLang==='en'?!key.includes('.'):key.startsWith(editLang+'.')))).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'786':initial[key]||'Leave blank for original content';const control=feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset uses automatic pricing.</small>':'<textarea id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
+ const push=()=>{if(previewReady)iframe.contentWindow?.postMessage({type:'almisbah-editor',settings:site},location.origin)};
+ const draw=()=>{
+ $('#fields').innerHTML='<h2>'+labels[group]+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Total per student</span><strong id="previewFee">'+feeSummary()+'</strong><small>Course fee + admission fee · updates the homepage, fees page and future admissions. Publish to update the website.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(([key,section])=>section===group&&(['fee','singleFee','contact'].includes(key)||(editLang==='en'?!key.includes('.'):key.startsWith(editLang+'.')))).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'786':initial[key]||'Leave blank for original content';const control=key==='contact'?'<input type="tel" autocomplete="off" dir="ltr" id="edit-contact" data-key="contact" maxlength="22" placeholder="+91 followed by 10 digits" value="'+escape(value)+'">':feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset uses automatic pricing.</small>':'<textarea dir="auto" id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
  if(group==='Home'){
   const fees=document.createElement('button');
   fees.className='under';fees.type='button';fees.textContent='Edit homepage prices ↗';
-  fees.onclick=()=>$<HTMLButtonElement>('[data-group="Fees"]').click();
+  fees.onclick=()=>ui.enter('Fees',true);
   $('#fields h2').after(fees);
  }
  const toggle=$<HTMLInputElement>('#admissionOpen');if(toggle)toggle.onchange=()=>{site.admissionOpen=toggle.checked;changed();push()};
  document.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('[data-key]').forEach(n=>n.oninput=()=>{const key=n.dataset.key!;if(general.some(g=>g[0]===key))(site as unknown as Record<string,unknown>)[key]=n.value;else site.copy[key]=n.value;changed();previewFee();push()});
  document.querySelectorAll<HTMLButtonElement>('[data-reset]').forEach(b=>b.onclick=()=>{const n=document.getElementById('edit-'+b.dataset.reset) as HTMLInputElement|HTMLTextAreaElement;n.value='';n.dispatchEvent(new Event('input'))});
  courseControls($('#fields'),group,site,()=>{changed();previewFee();push()});
+ organiseFields($('#fields'),group);
+ previewFee();
  };
- document.querySelectorAll<HTMLButtonElement>('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group!;studio.all();draw();push(true)});
- const language=$<HTMLSelectElement>('#editLang');
+ const openGroup=(key:string)=>{group=key;draw()};
  const studio=textStudio(iframe,()=>site,()=>{changed();push()},slug=>{
   previewReady=false;
-  const path=slug==='all'||!slug?'/':slug==='404.html'?'/404.html':'/'+slug+'/';
-  iframe.src=path+'?editorPreview=1&lang='+editLang+(slug==='all'?'':'&pageText=1');
- });
- language.onchange=()=>{editLang=language.value;studio.refresh();draw()};
- studio.refresh();
- iframe.onload=()=>{if(!iframe.isConnected||rev!==loadRevision)return;previewReady=true;try{const d=iframe.contentDocument;for(const [key,,,selector] of editableSections){const n=d?.querySelector(selector);if(n)initial[key]=n.textContent||''}const selectors:Record<string,string>={headline:'.hero h1',description:'.hero .lead',startDate:'#zoom b'};for(const [key,selector] of Object.entries(selectors))initial[key]=d?.querySelector(selector)?.textContent||''}catch{}draw();if(publishing)busy(true);push(true)};
+  const path=!slug?'/':slug==='404.html'?'/404.html':'/'+slug+'/';
+  const src=slug==='all'?'about:blank':path+'?editorPreview=1&lang='+editLang;
+  // A page/language change should not add a browser Back entry.
+  if(iframe.contentWindow)iframe.contentWindow.location.replace(src);
+  else iframe.src=src;
+ },()=>editLang);
+ const ui=bindStudio(root,openGroup,studio,groups);
+ disposeStudio=()=>{
+  ui.dispose();studio.dispose();window.removeEventListener('message',ready);
+  editorDirty=()=>false;window.onbeforeunload=null;disposeStudio=()=>{};
+ };
+ language.onchange=()=>{
+  editLang=language.value;initial={};studio.refresh();
+  if(root.dataset.mode==='fields')draw();
+ };
+ iframe.onload=()=>{
+  if(!iframe.isConnected||rev!==loadRevision)return;
+  previewReady=true;
+  // Never recreate an input while someone is typing and the frame finishes loading.
+  const d=iframe.contentDocument;
+  connectLanguage();
+  if(d&&d.URL!=='about:blank'){
+   const selectors:Record<string,string>={headline:'.hero h1',description:'.hero .lead',startDate:'#zoom b'};
+   for(const [key,,,selector] of editableSections)selectors[key]=selector;
+   for(const [key,selector] of Object.entries(selectors)){
+    const original=d.querySelector(selector)?.textContent?.trim();
+    if(original)initial[editLang==='en'?key:editLang+'.'+key]=original;
+   }
+   for(const field of root.querySelectorAll<HTMLTextAreaElement>('textarea[data-key]')){
+    if(initial[field.dataset.key!])field.placeholder=initial[field.dataset.key!];
+   }
+  }
+  push();
+ };
+ if(directPage!==null){
+  const section=Object.keys(pageFor).find(key=>pageFor[key]===directPage);
+  if(directLanguage==='hi'||directLanguage==='ur')language.value=editLang=directLanguage;
+  if(section)ui.enter(section);
+  directPage=null;
+ }
+ changed();
  $('#mobilePreview').onclick=()=>{iframe.classList.toggle('mobile');$('#mobilePreview').textContent=iframe.classList.contains('mobile')?'Desktop':'Mobile'};
  const publish=async()=>{
-  if(publishing)return;let snapshot:SiteSettings;try{snapshot=validatedSettings(site)}catch(e){status((e as Error).message,'error');return}
+  if(publishing)return;
+  let snapshot:SiteSettings;
+  try{snapshot=validatedSettings(site)}catch(e){
+   const message=(e as Error).message;
+   const section=/WhatsApp/.test(message)?'Social':/fee|offer|regularSingle/i.test(message)?'Fees':/Limit|class time|availability/.test(message)?'Admissions':'';
+   if(section){
+    ui.enter(section,true);
+    const id=section==='Social'?'edit-contact':/offer/.test(message)?'course-offerEnd':/admission fee/.test(message)?'course-admissionFee':/regularSingle/.test(message)?'course-regularSingle':/Limit/.test(message)?'course-'+message.split(' ').pop():'edit-singleFee';
+    const bad=document.getElementById(id);const details=bad?.closest('details');if(details)details.open=true;bad?.focus();
+   }
+   status(message,'error');return;
+  }
   const expected=settingsSignature(snapshot);
   const before=JSON.parse(publishedSignature),after=JSON.parse(expected);
   const fields=(v:SiteSettings)=>({...v,...v.copy,...v.course,copy:undefined,course:undefined}) as Record<string,unknown>;
   const previous=fields(before),draft=fields(after);
   const changes=[...new Set([...Object.keys(previous),...Object.keys(draft)])].filter(k=>previous[k]!==draft[k]);
-  if(changes.length&&!await confirmAction({title:'Publish changes?',message:changes.length+' edited fields · '+changes.map(key=>key.startsWith('page.')?key.split('.')[2]+' · '+String(draft[key]||'Restore original').slice(0,45):all.find(f=>f[0]===key)?.[2]||key).join(', '),action:'Publish'}))return;
+  if(!changes.length){changed();return}
+  const names:Record<string,string>={morningTime:'Morning class',nightTime:'Night class',admissionFee:'Admission fee',regularSingle:'Regular fee',mode:'Availability',admissionOpen:'Admissions',morningLimit:'Morning seats',nightLimit:'Night seats',offerStart:'Offer start',offerEnd:'Offer end'};
+  const summary=changes.map(key=>{
+   const [,lang,slug]=key.split('.');
+   const section=Object.keys(pageFor).find(k=>(pageFor[k]||'home').replace('.html','')===slug);
+   const label=key.startsWith('page.')?(labels[section||'']||'Page')+' ('+lang.toUpperCase()+')':names[key]||all.find(f=>f[0]===key)?.[2]||key;
+   const v=draft[key];
+   const value=v===true?'Open':v===false?'Closed':v?String(v).slice(0,70):'Restore original';
+   return label+' — '+value;
+  });
+  if(!await confirmAction({title:'Publish '+changes.length+(changes.length===1?' change?':' changes?'),message:summary.join('\n'),action:'Publish now'}))return;
   if(publishing||rev!==loadRevision||settingsSignature(site)!==expected)return;
   busy(true);status('Saving to database…','dirty');let databaseSaved=false;
   try{
    const saved=await api<SiteSettings>('admin/settings','PUT',{...snapshot,expectedRevision:site.revision});if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
    databaseSaved=true;site.revision=saved.revision;
    const live=await api<SiteSettings&{ready:boolean}>('settings?v='+Date.now());if(!live.ready||settingsSignature(live)!==expected)throw Error('Saved, but the public site has not confirmed the update yet. Retry verification.');
-   signal('settings');if(rev!==loadRevision)return;site=saved;publishedSignature=expected;draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
+   signal('settings');if(rev!==loadRevision)return;site=saved;publishedSignature=expected;if(root.dataset.mode==='fields')draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
   }catch(e){if(rev!==loadRevision)return;status(databaseSaved?'Saved to database · public check pending. Retry.':(e as Error).message,'error')}
   finally{if(rev===loadRevision)busy(false)}
  };
- $('#publish').onclick=()=>void publish();$('#publishSection').onclick=()=>void publish();
- const heroThumb=$<HTMLImageElement>('#heroThumb');$('#saveHero').onclick=async()=>{try{const file=$<HTMLInputElement>('#heroPhoto').files?.[0];if(!file)throw Error('Choose a photo');const f=new FormData();f.set('photo',await compress(file),'hero.jpg');const r=await fetch('/api/admin/hero-image',{method:'PUT',body:f});if(!r.ok)throw Error((await r.json()).error);heroThumb.src='/cover-480.webp?update='+Date.now();iframe.src='/?editorPreview=1&v='+Date.now();signal('image');notify('Homepage photo published.')}catch(e){$('#message').textContent=(e as Error).message}};
- $('#resetHero').onclick=async()=>{if(!await confirmAction({title:'Restore homepage photo?',message:'Replace the current custom homepage photo with the original Al Misbah image.',action:'Restore photo'}))return;try{await api('admin/hero-image','DELETE');heroThumb.src='/cover-480.webp?update='+Date.now();iframe.src='/?editorPreview=1&v='+Date.now();signal('image');notify('Original homepage photo restored.')}catch(e){$('#message').textContent=(e as Error).message}};draw();
+ $('#publish').onclick=()=>void publish();
+ const heroThumb=$<HTMLImageElement>('#heroThumb');
+ const savePhoto=$<HTMLButtonElement>('#saveHero'),restore=$<HTMLButtonElement>('#resetHero');
+ const photoStatus=$('#photoState'),cancelPhoto=$<HTMLButtonElement>('#cancelPhoto');
+ let livePhoto=heroThumb.src,objectURL='';
+ const clearPhoto=()=>{
+  if(objectURL)URL.revokeObjectURL(objectURL);
+  objectURL='';photo.value='';heroThumb.src=livePhoto;savePhoto.disabled=true;cancelPhoto.hidden=true;
+ };
+ const cleanup=disposeStudio;
+ disposeStudio=()=>{if(objectURL)URL.revokeObjectURL(objectURL);cleanup()};
+ cancelPhoto.onclick=()=>{clearPhoto();photoStatus.textContent=''};
+ photo.onchange=()=>{
+  const file=photo.files?.[0];
+  if(!file){clearPhoto();photoStatus.textContent='';return}
+  if(objectURL)URL.revokeObjectURL(objectURL);
+  objectURL=URL.createObjectURL(file);heroThumb.src=objectURL;savePhoto.disabled=false;cancelPhoto.hidden=false;
+  photoStatus.textContent='Preview only. Publish photo when ready.';
+ };
+ async function changePhoto(reset:boolean){
+  const file=photo.files?.[0];
+  if(!reset&&!file)return;
+  if(!await confirmAction(reset?{title:'Restore homepage photo?',message:'The original Al Misbah photo will go live immediately.',action:'Restore photo'}:
+   {title:'Publish homepage photo?',message:'Only this photo will go live. Text and settings stay in your draft.',action:'Publish photo'}))return;
+  savePhoto.disabled=restore.disabled=cancelPhoto.disabled=photo.disabled=true;
+  photoStatus.textContent=reset?'Restoring photo…':'Publishing photo…';
+  try{
+   if(reset)await api('admin/hero-image','DELETE');
+   else{
+    const f=new FormData();f.set('photo',await compress(file!),'hero.jpg');
+    const r=await fetch('/api/admin/hero-image',{method:'PUT',body:f});
+    if(!r.ok)throw Error((await r.json()).error||'Could not publish the photo.');
+   }
+   signal('image');
+   if(rev!==loadRevision)return;
+   livePhoto='/cover-480.webp?update='+Date.now();clearPhoto();
+   studio.refresh();
+   photoStatus.textContent=reset?'Original photo restored.':'Photo published.';
+  }catch(e){photoStatus.textContent=(e as Error).message}
+  finally{restore.disabled=cancelPhoto.disabled=photo.disabled=false;savePhoto.disabled=!photo.files?.length}
+ }
+ savePhoto.onclick=()=>void changePhoto(false);
+ restore.onclick=()=>void changePhoto(true);
 }
 const formatBytes=(bytes:number)=>{if(bytes===0)return '0 B';const units=['B','KiB','MiB','GiB','TiB'];const i=Math.min(units.length-1,Math.max(0,Math.floor(Math.log(bytes)/Math.log(1024))));return (bytes/1024**i).toLocaleString('en-IN',{maximumFractionDigits:i===0?0:2})+' '+units[i]};
 const formatPercent=(p:number)=>p>0&&p<.01?'&lt;0.01%':p.toLocaleString('en-IN',{maximumFractionDigits:2})+'%';
@@ -626,6 +765,6 @@ async function shell(){
   location.replace('/admin/chat/');
   return;
  }
- selected=pageFromLocation();history.replaceState(null,'',routeForPage(selected));frame();$('#view').innerHTML=loader('Connecting to your databases…');try{await api('admin/setup','POST')}catch(e){$('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';$('#retrySetup').onclick=()=>void shell();return}await load()}
+ editorHint(true);selected=pageFromLocation();history.replaceState(null,'',routeForPage(selected));frame();$('#view').innerHTML=loader('Connecting to your databases…');try{await api('admin/setup','POST')}catch(e){$('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';$('#retrySetup').onclick=()=>void shell();return}await load()}
 (async()=>{try{const h=await api<{ready:boolean;issues?:{name:string;message:string}[]}>('health');if(!h.ready){login('Setup needs attention. '+(h.issues||[]).map(i=>i.name+': '+i.message).join(' • '),false);return}try{await api('admin/settings');await shell()}catch{login()}}catch{login('Admin service is unavailable. Please try again.',false)}})();
 

@@ -10,16 +10,6 @@ function refreshCover(){
  hero.srcset=`/cover-320.webp?update=${version} 320w, /cover-480.webp?update=${version} 480w, /cover-640.webp?update=${version} 640w, /ashrafia.webp?cover=1&update=${version} 864w`;
 }
 
-function movePreview(anchor:string){
- if(anchor==='about'){
-  document.querySelector<HTMLElement>('#about')?.click();
-  return;
- }
- document.dispatchEvent(new Event('cancel-course-dialog'));
- document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
- if(anchor.startsWith('#'))document.getElementById(anchor.slice(1))?.scrollIntoView({block:'start'});
-}
-
 export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
  let textLoaded=false,version=0;
  const paint=(site?:PublicConfig)=>{
@@ -75,7 +65,6 @@ export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
   window.addEventListener('message',event=>{
    if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='almisbah-editor')return;
    paint({...event.data.settings,ready:true,country:'IN'});
-   if(typeof event.data.anchor==='string')movePreview(event.data.anchor);
   });
   window.parent.postMessage({type:'almisbah-ready'},location.origin);
   return refresh;

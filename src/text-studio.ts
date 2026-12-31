@@ -1,77 +1,115 @@
 import type {SiteSettings} from './shared';
+import {defaultTimes,offerActive} from './course';
 
-const pages=[
- ['','Home'],['islamic-foundation-course','Course'],['about-mufti-muhammad-ammar-misbahi','Teacher'],
- ['fees','Fees'],['schedule','Schedule'],['syllabus','Syllabus'],['admission','Admission'],
- ['join-class','Join class'],['faq','FAQ'],['contact','Contact'],['policies','Policies'],
- ['privacy','Privacy'],['application-success','Application acknowledgement'],['chat','Chat sign-in'],['404.html','Not found']
-];
 type Item={key:string;original:string;value:string};
-export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,changed:()=>void,load:(path:string)=>void){
+const valueLabels:Record<string,string>={
+ singleFee:'Course fee (₹)',regularSingle:'Regular course fee (₹)',admissionFee:'Admission fee (₹)',morningTime:'Morning start (IST)',nightTime:'Night start (IST)',
+ startDate:'Start date label',contact:'WhatsApp number',admissionOpen:'Accept applications'
+};
+export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,changed:()=>void,load:(path:string)=>void,language:()=>string){
  const box=document.createElement('div');
  box.className='text-studio';
- box.innerHTML=`<div class="pick-tools"><label>Preview page<select id="previewPage"><option value="all">All sections</option></select></label>
- <button class="btn secondary" type="button" aria-pressed="false" id="pickText">Edit page text</button></div>
- <section hidden><p>Click text in the preview or select it below. Open a lesson or FAQ in browse mode to edit its contents. Prices and times use the Fees and Admissions settings.</p>
- <label>Page text<select id="textList"></select></label>
- <label>Replacement<textarea id="replacement" maxlength="4000" rows="2" dir="auto"></textarea></label>
- <div class="pick-tools"><button class="under" id="resetText" type="button">Restore original</button><span id="textState" role="status"></span></div></section>`;
- frame.before(box);
- const page=box.querySelector<HTMLSelectElement>('#previewPage')!;
- const toggle=box.querySelector<HTMLButtonElement>('#pickText')!;
- const tools=box.querySelector('section')!;
- const list=box.querySelector<HTMLSelectElement>('#textList')!;
- const field=box.querySelector<HTMLTextAreaElement>('#replacement')!;
- const reset=box.querySelector<HTMLButtonElement>('#resetText')!;
- const state=box.querySelector<HTMLElement>('#textState')!;
- for(const [slug,name] of pages)page.add(new Option(name,slug));
- let current='',catalog:Item[]=[],enabled=false;
+ box.innerHTML=`<select id="textList" aria-label="Choose a line to edit"></select>
+ <dialog id="lineSheet" class="studio-sheet" aria-labelledby="itemTitle"><div class="sheet-head">
+ <button class="under" id="cancelLine" type="button">Cancel</button>
+ <button class="btn" id="doneLine" type="button">Done</button></div>
+ <div class="line-edit">
+ <label id="itemTitle" for="replacement">Edit text</label>
+ <textarea id="replacement" maxlength="4000" rows="3" dir="auto"></textarea>
+ <input id="valueField" hidden>
+ <select id="openField" hidden><option value="yes">Yes</option><option value="no">No</option></select>
+ <div class="pick-tools"><button class="under" id="resetText" type="button">Restore original</button><span id="textState" role="status"></span></div></div></dialog>`;
+ frame.parentElement!.querySelector('.preview-toolbar')!.append(box);
+ const find=<T extends HTMLElement>(id:string)=>box.querySelector<T>(id)!;
+ const list=find<HTMLSelectElement>('#textList');
+ const text=find<HTMLTextAreaElement>('#replacement');
+ const value=find<HTMLInputElement>('#valueField');
+ const available=find<HTMLSelectElement>('#openField');
+ const reset=find<HTMLButtonElement>('#resetText');
+ const state=find<HTMLElement>('#textState');
+ const sheet=find<HTMLDialogElement>('#lineSheet');
+ const title=find<HTMLLabelElement>('#itemTitle');
+ let catalog:Item[]=[],enabled=false,slug='all';
+ let current:Item|undefined,kind='',field:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement=text;
  const send=(data:object)=>frame.contentWindow?.postMessage(data,location.origin);
  const mode=()=>send({type:'pick-mode',enabled});
+ function originalValue(key:string){
+  const site=getSite();
+  switch(key){
+   case 'morningTime':case 'nightTime':return site.course?.[key]||defaultTimes[key];
+   case 'singleFee':return site.singleFee||site.course?.regularSingle||'786';
+   case 'regularSingle':return site.course?.regularSingle||'786';
+   case 'admissionFee':return site.course?.admissionFee||'99';
+   case 'admissionOpen':return site.admissionOpen?'yes':'no';
+   case 'contact':return site.contact;
+   case 'startDate':return language()==='en'?site.startDate:site.copy[language()+'.startDate'];
+   default:return '';
+  }
+ }
  function select(key:string,scroll=false){
-  current=key;list.value=key;
-  const item=catalog.find(i=>i.key===key);
-  field.value=item?getSite().copy[key]||item.original:'';
-  field.disabled=reset.disabled=!item;
-  state.textContent=item?'':'Choose text in the preview';
-  if(scroll&&item)send({type:'locate-copy',key});
+  if(!enabled||sheet.open)return;
+  current=catalog.find(item=>item.key===key);
+  if(!current)return;
+  kind=key.startsWith('value.')?key.slice(6):'';
+  if(kind&&!Object.hasOwn(valueLabels,kind))return;
+  const course=getSite().course;
+  if(kind==='singleFee'&&course?.offerEnd&&!offerActive(course,new Date()))kind='regularSingle';
+  field=kind==='admissionOpen'?available:!kind||kind==='startDate'?text:value;
+  for(const node of [text,value,available])node.hidden=node!==field;
+  value.type=kind.endsWith('Time')?'time':kind==='contact'?'tel':'text';
+  value.inputMode=kind==='contact'?'tel':kind.endsWith('Time')?'text':'numeric';
+  value.maxLength=kind==='contact'?22:12;
+  title.htmlFor=field.id;title.textContent=kind?valueLabels[kind]:'Edit text';
+  field.value=kind?originalValue(kind)||current.value:getSite().copy[key]||current.original;
+  text.maxLength=kind==='startDate'?1000:4000;
+  state.textContent='Done keeps this in your draft.';
+  reset.hidden=!!kind;
+  if(scroll)send({type:'locate-copy',key});
+  sheet.showModal();field.focus({preventScroll:true});
+  if(field===text)text.setSelectionRange(text.value.length,text.value.length);
  }
- function refresh(){
-  current='';catalog=[];list.replaceChildren();select('');
-  load(page.value);
+ function finish(save:boolean){
+  if(!sheet.open||!current)return;
+  if(save){
+   const site=getSite(),next=field.value.trim(),key=current.key;
+   if(kind==='regularSingle'&&!/^[1-9]\d{0,6}$/.test(next)){state.textContent='Enter a positive whole amount.';field.focus();return}
+   if(kind.endsWith('Fee')&&!/^\d{1,7}$/.test(next)){state.textContent='Enter a whole rupee amount.';field.focus();return}
+   if(kind.endsWith('Time')&&!next){state.textContent='Select a start time.';return}
+   if(kind==='regularSingle'||kind==='admissionFee'||kind==='morningTime'||kind==='nightTime')site.course={...site.course,[kind]:next};
+   else if(kind==='singleFee'||kind==='contact')site[kind]=next;
+   else if(kind==='admissionOpen')site.admissionOpen=next==='yes';
+   else if(kind==='startDate'){
+    if(language()==='en')site.startDate=next;
+    else site.copy[language()+'.startDate']=next;
+   }else if(next&&next!==current.original)site.copy[key]=next;
+   else delete site.copy[key];
+   changed();
+  }
+  sheet.close();current=undefined;list.value='';
  }
- function setMode(on:boolean){
-  enabled=on;toggle.setAttribute('aria-pressed',String(enabled));
-  toggle.textContent=enabled?'Browse preview':'Edit page text';
-  tools.hidden=!enabled;mode();
- }
- page.onchange=()=>{setMode(page.value!=='all');refresh()};
- toggle.onclick=()=>{
-  if(!enabled&&page.value==='all'){page.value='';refresh()}
-  setMode(!enabled);
- };
+ sheet.oncancel=e=>{e.preventDefault();finish(false)};
+ find('#cancelLine').onclick=()=>finish(false);
+ find('#doneLine').onclick=()=>finish(true);
+ reset.onclick=()=>{if(current){text.value=current.original;state.textContent='Tap Done to restore the original.'}};
  list.onchange=()=>select(list.value,true);
- field.oninput=()=>{
-  const item=catalog.find(i=>i.key===current);if(!item)return;
-  const text=field.value.trim();
-  if(text&&text!==item.original)getSite().copy[current]=text;
-  else delete getSite().copy[current];
-  state.textContent=getSite().copy[current]?'Draft · publish to make live':'Using original';
-  changed();
- };
- reset.onclick=()=>{const item=catalog.find(i=>i.key===current);if(item){field.value=item.original;field.dispatchEvent(new Event('input'))}};
+ function refresh(){
+  finish(false);catalog=[];list.replaceChildren(new Option('Loading text…',''));
+  if(slug!=='all')load(slug);
+ }
+ function show(next:string,pick:boolean){
+  enabled=pick;
+  if(slug!==next){slug=next;refresh()}
+  mode();
+ }
  const receive=(e:MessageEvent)=>{
-  if(!frame.isConnected){window.removeEventListener('message',receive);return}
-  if(e.origin!==location.origin||e.source!==frame.contentWindow)return;
+  if(!frame.isConnected||e.origin!==location.origin||e.source!==frame.contentWindow||slug==='all')return;
   if(e.data?.type==='text-catalog'){
-   catalog=e.data.items;mode();
-   list.replaceChildren(new Option('Select a line…',''),...catalog.map((entry,i)=>new Option((i+1)+' · '+entry.value.slice(0,120),entry.key)));
-   if(current&&catalog.some(i=>i.key===current))list.value=current;else select('');
+   catalog=e.data.items;
+   list.replaceChildren(new Option('Choose text…',''),...catalog.map(item=>new Option(valueLabels[item.key.slice(6)]||item.value.slice(0,100),item.key)));
+   mode();
   }
-  if(e.data?.type==='select-text'&&enabled){
-   select(e.data.key);field.focus();field.select();
-  }
+  if(e.data?.type==='select-text')select(e.data.key);
  };
  window.addEventListener('message',receive);
- return {refresh,all:()=>{if(page.value!=='all'){page.value='all';setMode(false);refresh()}}};
+ return {refresh,show,release:()=>{enabled=false;slug='all';catalog=[];load(slug)},dispose:()=>window.removeEventListener('message',receive)};
 }

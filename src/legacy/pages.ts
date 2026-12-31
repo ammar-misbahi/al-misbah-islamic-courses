@@ -17,7 +17,6 @@ const routes={
 function pageLayout({contact,zoom,topics,parts:p}){
  const path=location.pathname.replace(/\/?$/,'/')
  const key=Object.keys(routes).find(k=>routes[k][0]===path)||'missing'
- const edit=key==='home'&&location.search.includes('editorPreview')&&!location.search.includes('pageText')&&window.parent!==window
  const link=(k,cls='',label='')=>`<a href="${routes[k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
  const links=keys=>keys.map(k=>link(k)).join('')
  const action=['home','join','admission','contact'].includes(key)?'chat':'admission'
@@ -41,7 +40,7 @@ function pageLayout({contact,zoom,topics,parts:p}){
  const terms=`<p data-course-policies>${tr('Ask about refunds, cancellations, schedule changes, missed classes and recordings before paying. None are guaranteed.|ادائیگی سے پہلے رقم کی واپسی، منسوخی، اوقات، چھوٹی کلاس اور ریکارڈنگ کے بارے میں پوچھیں۔ ان کی ضمانت نہیں ہے۔|फ़ीस देने से पहले रिफ़ंड, रद्द करने, समय बदलने, छूटी क्लास और रिकॉर्डिंग की शर्तें पूछें। इनकी गारंटी नहीं है।')}</p>`
  const learner=()=>learning(topics)
  const roadmapView=()=>roadmap(topics)
- const teacher=()=>`<div class="wrap tutor">${p.mentor(key==='teacher')}</div>`
+ const teacher=()=>`<div class="wrap tutor">${p.mentor()}</div>`
  const ask=topic=>'https://wa.me/916307133237?text='+encodeURIComponent(tr('Assalamu alaikum. |السلام علیکم۔ |अस्सलामु अलैकुम। ')+tr(topic))
  const guide=()=>`<section class="wrap enrol-guide">
   <div class="guide-lead"><div class="tag">${tr('For new students|نئے طلبہ کے لیے|नए विद्यार्थियों के लिए')}</div>
@@ -58,11 +57,9 @@ function pageLayout({contact,zoom,topics,parts:p}){
    <li><h3>${tr('Confirm with your teacher|استاد سے تصدیق کریں|उस्ताद से पुष्टि करें')}</h3>
    <p>${tr('Send your application ID on WhatsApp. Confirm your place and the teacher’s QR code before paying.|درخواست کا نمبر واٹس ایپ پر بھیجیں۔ فیس دینے سے پہلے سیٹ اور استاد کے کیو آر کوڈ کی تصدیق کریں۔|आवेदन ID WhatsApp पर भेजें। फ़ीस देने से पहले सीट और उस्ताद के QR कोड की पुष्टि करें।')}</p></li>
   </ol></section>`
- // The editor preview still mounts every editable section for the existing controls.
- const editorSections=()=>teacher()+learner()+p.schedule()+session+p.topics()+roadmapView()+p.fees()+admissionPanel()+p.faq()+'<div class="wrap notes">'+terms+support+'</div>'+p.social()
  const lessons=()=>`<div class="wrap lesson-views"><a href="#topics">${tr('Lessons|اسباق|सबक़')}</a><a href="#roadmap">${tr('30-day plan|۳۰ دن کا منصوبہ|30 दिन का प्लान')}</a></div>`+p.topics()+roadmapView()
  const pages={
-  home:()=>p.hero()+guide()+(edit?editorSections():''),
+  home:()=>p.hero()+guide(),
   course:()=>title('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामी फ़ाउंडेशन कोर्स')+
    `<div class="wrap course-pair"><img src="/al-misbah-quran.jpg" alt=""><div><b>${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</b><p>${tr('A practical introduction to faith, purification, prayer and fasting for school and college students. Bring your own questions every day.|اسکول اور کالج کے طلبہ کے لیے عقیدہ، طہارت، نماز اور روزے کی عملی تعلیم۔ روزانہ سوال پوچھیں۔|स्कूल और कॉलेज के छात्रों के लिए ईमान, पाकी, नमाज़ और रोज़े की बुनियादी तालीम। हर दिन अपने सवाल पूछें।')}</p>${link('syllabus','btn',tr('See the syllabus|نصاب دیکھیں|सिलेबस देखें')+' →')}</div></div>`+
    learner()+nextStep('fees','See fees and choose a batch|فیس دیکھیں اور وقت منتخب کریں|फ़ीस देखें और बैच चुनें'),

@@ -334,3 +334,14 @@ body:has(.join-guide,.contact-list) .float{display:none}
  .hero .cta .btn{padding-inline:12px}
  .hero .intro .limit{margin-top:8px}
 }
+
+/* Authenticated owner shortcut. Keep it away from the student actions. */
+.owner-edit{position:fixed;inset-inline-start:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;background:#0b4638;color:white;border:1px solid #d1e9d7;border-radius:24px;box-shadow:0 3px 10px #173f3533;font:600 15px system-ui;text-decoration:none}
+body:has(dialog[open],input:focus,textarea:focus) .owner-edit{display:none}
+@media(max-width:740px){
+ header .brand,main .hero-price a,main .fee-contact,.grid .read,.footlinks a,footer .privacy,footer a.row,main #readPrivacy{min-height:44px;display:inline-flex;align-items:center}
+ .footlinks a{min-width:44px}
+ main .hero-price a{flex-wrap:wrap}
+ main .under{min-height:44px;display:inline-flex;align-items:center}
+ main :is(input,select,textarea):not([type=radio],[type=checkbox]){font-size:16px}
+}

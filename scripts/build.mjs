@@ -18,6 +18,7 @@ const publicFiles=[
  'admin/index.html','admin/admin.css'
 ];
 for(const file of publicFiles)await cp(file,'dist/'+file);
+await appendFile('dist/admin/admin.css','\n'+await readFile('admin/studio.css','utf8'));
 // Serve the same PNG for clients that request the conventional /favicon.ico.
 const icon=await readFile('dist/al-misbah-favicon-dark.png');
 const size=icon.readUInt32BE(16);

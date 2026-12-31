@@ -1,0 +1,217 @@
+/* The public site never downloads these controls. */
+
+.studio button,.studio a,.studio select{touch-action:manipulation}
+.studio :is(button,a):active:not(:disabled){opacity:.74}
+.studio button:disabled{cursor:default;opacity:.56}
+.studio :is(input,select,textarea):focus-visible{outline:2px solid #16745c;outline-offset:2px}
+.studio :is(select,textarea,input):not([type=checkbox]){max-width:100%;min-width:0}
+.studio .field-label label{margin:0}
+.studio .under{min-height:44px;min-width:44px;text-underline-offset:3px}
+.studio .field-label .under{font-weight:500;color:#425f55}
+.studio .field-label{margin:0}
+.studio .edit-field{margin:8px 0}
+.studio .edit-field :is(input,textarea){display:block;margin:0}
+#fields details{border-bottom:1px solid #dce5de}
+#fields summary{cursor:pointer;min-height:52px;padding:15px 4px;font-weight:650;color:#1c513f}
+#fields details[open]{padding-bottom:12px}
+#fields details[open] summary{color:#046145}
+#fields details .edit-field{padding-inline:4px}
+#fields fieldset{min-inline-size:0}
+#fields :is(p,small),.hero-editor p{font-size:14px;line-height:1.55;color:#466358}
+#fields .check{min-height:52px;gap:12px;background:#eaf5ee;padding:10px 14px;border-radius:12px}
+#fields .check input{accent-color:#125b43;width:23px;height:23px;flex:none}
+#fields :is(input,select,textarea){accent-color:#145845}
+.studio .hero-editor img{display:block;object-fit:contain;background:#eef2ee;max-height:270px}
+.studio .section-tabs button{min-height:44px}
+.studio .preview-panel{top:76px;grid-template-columns:minmax(0,1fr)}
+.studio .preview-panel:has([aria-pressed=true]){max-height:calc(100dvh - 84px)}
+.studio .preview-toolbar{padding:3px 14px}
+.studio .text-studio select{min-height:44px}
+.studio .text-studio [hidden]{display:none}
+.studio .preview-panel #sitePreview{display:block;max-width:100%}
+.studio #textState{overflow-wrap:anywhere}
+.studio .hero-editor .toolbar{gap:8px}
+.studio .hero-editor .btn{min-height:46px}
+.studio-sheet{border:none;background:white;color:#16372f;box-shadow:0 0 48px #002a2330}
+.studio-sheet::backdrop{background:#092b24a1}
+.studio-sheet[open]{display:flex;flex-direction:column;gap:6px;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,560px);max-width:100%;max-height:calc(var(--studio-height,100dvh) - 12px);border-radius:22px 22px 0 0;padding:12px 18px max(16px,env(safe-area-inset-bottom));overflow:auto}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.sheet-head h2{margin:0;font-size:20px}
+.sheet-head button{font-size:16px;font-weight:600;text-decoration:none}
+.sheet-head .btn{min-height:46px;padding-inline:22px}
+.menu-links{display:grid;overflow:auto}
+.menu-links button{min-height:51px;border-top:1px solid var(--border);font-size:16px;background:white;color:#143e34;text-align:start}
+#adminLinks .menu-links button:last-child{color:#97372a}
+@media(max-width:1000px){
+ /* Non-editor pages keep all admin destinations. The main navigation scrolls away. */
+ .shell>.sidebar{position:static;padding-top:max(10px,env(safe-area-inset-top))}
+ .sidebar .nav :is(a,button),.sidebar-actions .btn,.main .btn,.main .segmented button,.login .btn{min-height:44px}
+ .sidebar-actions .btn{font-size:14px;padding-inline:15px}
+ .sidebar .nav button,.sidebar .nav a.nav-chat{font-size:13px}
+ .shell .main,.login{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+ .main .storage-console,.daily-plan a{display:inline-flex;align-items:center;min-height:44px}
+ .main :is(input,select,textarea),.login :is(input,select,textarea),dialog :is(select,input,textarea){font-size:16px}
+ .main:has(.studio) #view>.top,.main:has(.studio) #message:empty{display:none}
+ .shell:has(.studio)>.main{padding:0}
+ .shell:has(.studio) #message:not(:empty){position:fixed;z-index:10;bottom:70px;inset-inline:16px;padding:12px;background:#fff4ef;border-radius:12px}
+}
+@media screen{
+ .studio{
+  --ink:#113b31;--border:#dfe7e1;
+  position:fixed;inset:var(--studio-offset,0px) 0 auto;height:100vh;height:var(--studio-height,100dvh);
+  display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"head" "modes" "content" "actions";isolation:isolate;overflow:hidden;
+  background:#f3f6f3;color:var(--ink);
+ }
+ html:has(.studio){overflow:hidden;overscroll-behavior:none}
+ .studio .studio-head{display:flex}
+ .studio-head{grid-area:head;align-items:center;gap:8px;background:#0e3b31;color:white;padding:max(7px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 7px max(8px,env(safe-area-inset-left))}
+ #view .studio-head h1{font-size:19px;line-height:1.15;font-weight:650;letter-spacing:-.03em;margin:0;color:white;flex:1}
+ #adminMenu{height:46px;width:46px;background:transparent;border-radius:12px;display:grid;place-items:center;color:white}
+ #adminMenu svg{width:24px;height:24px}
+ #languageLabel{margin:0;display:block}
+ #languageLabel span{display:none}
+ #languageSlot #editLang{background:#204e43;color:white;margin:0;padding:6px 8px;border:1px solid #ffffff52;border-radius:10px;min-height:44px;font-size:16px;max-width:116px}
+ .studio .editor-layout{display:contents}
+ .studio .editor-layout>.section-index,.studio .editor-layout>.edit-panel,.studio .editor-layout>.preview-panel{display:none;grid-area:content;margin:0;min-height:0;max-height:none;width:100%;align-self:stretch;border:none}
+ .studio[data-mode=settings] .section-index,.studio[data-mode=fields] .editor-layout>.edit-panel{
+  display:block;overflow:auto;overscroll-behavior:contain;scroll-padding:64px 0 22px;
+  padding:0 max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left));
+ }
+ .studio .section-index>*{max-width:620px;margin-inline:auto}
+
+ .section-list{margin-top:16px;background:#fff;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+ .section-list button{display:flex;align-items:center;background:white;min-height:62px;width:100%;text-align:start;color:#153931;padding:12px 14px;gap:13px;line-height:1.35;font-size:16px;font-weight:620}
+ .section-list button+button{border-top:1px solid #e8ede9}
+ .section-list button:focus-visible{outline-offset:-3px}
+ .section-list button:active{background:#e8f2ec}
+ .row-edit{margin-left:auto;font-size:14px;color:#125a47;display:flex;align-items:center;gap:6px}
+ .row-edit svg{width:16px}
+ .studio .hero-editor,.studio[data-section=Photo] #fields{display:none}
+ #view .studio .edit-panel{border-radius:0;background:white;box-shadow:none}
+ .studio .edit-panel>*{max-width:620px;margin-inline:auto}
+ .page-tools{grid-area:modes;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:6px max(14px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));border-bottom:1px solid var(--border);background:white}
+ .studio[data-mode=settings] .page-tools{display:none}
+ #sectionTitle{margin:0;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+ .page-tools .section-back{display:flex;align-items:center;justify-content:center;background:white;min-width:44px;min-height:44px;color:#125241}
+ .section-back span{display:none}
+ #editToggle{min-height:44px;padding:8px 14px;font-size:15px;white-space:nowrap}
+ #editToggle[aria-pressed=true]{background:#e6f3eb;color:#125441;border-color:#aacdbb}
+ .studio .preview-toolbar{min-width:0;padding:6px 12px;display:flex;flex-wrap:nowrap;background:#f6f8f6;border-bottom:1px solid var(--border)}
+ .studio .preview-toolbar .under{font-size:14px;white-space:nowrap;font-weight:600}
+ .studio .preview-toolbar .under[hidden]{display:none}
+ .studio #previewState{display:none}
+ .studio:not([data-mode=pick]) .text-studio{display:none}
+ .studio-sheet[open]{bottom:var(--studio-bottom,0px)}
+ #fields h2,.studio .hero-editor h3{font-size:23px;margin-block:18px 12px;letter-spacing:-.03em}
+ .studio #fields label,.studio .hero-editor label{font-size:15px;font-weight:600;line-height:1.4}
+ .studio #fields :is(input,select,textarea):not([type=checkbox]),.studio .hero-editor input{
+  display:block;min-height:48px;font-size:16px;line-height:1.4;margin-top:6px;border-color:#bccdc4;border-radius:10px;background:#fcfdfc;width:100%;
+ }
+ .studio #fields textarea{min-height:92px;field-sizing:content;max-height:42dvh;resize:vertical}
+ .studio #fields textarea::placeholder{color:#596e64;opacity:1}
+ #fields input:is([type=time],[type=date]){appearance:none;min-inline-size:0}
+ #fields .fee-preview strong{font-size:clamp(21px,6vw,28px)}
+ .studio .field-label .under{font-size:14px}
+ .studio[data-section=Photo] .hero-editor{display:block;border:0;padding-top:0}
+ .studio[data-section=Photo][data-mode=fields] .studio-top{display:none}
+ .studio .hero-editor .toolbar{display:grid;grid-template-columns:1fr 1fr}
+ .studio .hero-editor .toolbar button{padding:10px 6px;font-size:14px;white-space:normal}
+ .studio:is([data-mode=pick],[data-mode=preview]) .editor-layout>.preview-panel{
+  display:grid;position:static;overflow:hidden;min-width:0;border-radius:0;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr);align-content:stretch;background:white;
+ }
+ .studio .editor-layout .preview-panel #sitePreview{width:100%;height:100%;min-height:0;min-width:0;border-radius:0}
+ .studio .text-studio{min-width:0;flex:1;padding:0;background:none;max-width:500px}
+
+ .studio .text-studio label{margin:0;min-width:0}
+ .studio .text-studio :is(select,textarea){background:white;font-size:16px;line-height:1.35;color:#164436}
+ .studio .text-studio select{min-height:46px;border-color:#bccdc4;overflow:hidden;text-overflow:ellipsis}
+ .studio #lineSheet .line-edit{display:block;min-height:0;overflow:auto}
+ #lineSheet [hidden]{display:none}
+ #lineSheet input{min-height:48px;font-size:16px}
+ .studio #lineSheet textarea{padding:12px;margin:6px 0;min-height:84px;height:clamp(84px,23dvh,220px);resize:none;line-height:1.5}
+ .studio #lineSheet label{font-size:14px}
+ .studio #lineSheet .pick-tools{align-items:center}
+ .studio #lineSheet .under{font-size:14px}
+ .studio .studio-top{grid-area:actions;display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;padding:10px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));margin:0;position:static;background:white;border-top:1px solid var(--border);backdrop-filter:none}
+ .studio-top>a.btn{display:none}
+ .studio .studio-top #publish{order:2;flex:none;min-width:110px;padding:10px 16px;font-size:16px;min-height:48px;border-radius:12px;background:#0b5742}
+ .studio .studio-top .editor-state{flex:1;width:auto;background:none;min-width:0;max-height:18dvh;overflow:auto;line-height:1.4;padding:4px 0;font-size:13px;display:flex;font-weight:550}
+ .studio .editor-state::before{content:"";flex:none;background:currentColor;width:8px;height:8px;border-radius:50%}
+ .studio .editor-state.dirty{color:#895304}
+ .studio .editor-state.success{color:#136445}
+ .studio .editor-state.error{color:#a1241c}
+ .studio #publish:disabled:not(.is-loading){background:#e7eee9;color:#53645c;border-color:#e7eee9;opacity:1}
+ .admin-toast{bottom:max(84px,calc(env(safe-area-inset-bottom) + 78px))}
+ .admin-toast button{min-height:44px;min-width:44px}
+}
+@media(max-width:370px){
+ #view .studio-head h1{font-size:17px}
+ .section-list button{padding-inline:11px;gap:10px;font-size:15px}
+}
+@media(max-height:510px) and (max-width:1000px){
+ .studio .studio-top{padding-block:5px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .studio-sheet[open]{animation:sheetIn .18s ease-out}
+ @keyframes sheetIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+}
+
+.shell:has(.studio)>.sidebar{display:none}
+.studio{z-index:9}
+.studio .preview-toolbar:has(#pageSettings[hidden]){justify-content:flex-end}
+.studio .section-index{padding-bottom:20px}
+.studio #languageSlot{display:block;margin:0}
+.studio .preview-panel{justify-items:stretch}
+.studio .studio-sheet #itemTitle{font-size:16px;margin:4px 0 12px;line-height:1.4}
+.studio .studio-sheet #valueField,.studio .studio-sheet #openField{margin-bottom:8px}
+.studio .line-edit textarea{width:100%;max-width:100%}
+.studio .text-studio :is(select,input){font-size:16px}
+.studio .preview-toolbar #textList{width:100%;padding:8px 4px}
+.studio .preview-toolbar:has(.studio-sheet[open]){z-index:auto}
+@media(min-width:1001px){.studio .editor-layout .preview-panel #sitePreview.mobile{max-width:390px;margin-inline:auto}}
+@media(max-width:1000px){
+ #mobilePreview{display:none}
+ .studio[data-mode=preview] .preview-toolbar:has(#pageSettings[hidden]){padding:0;border:none}
+}
+@media(min-width:1001px){
+ .studio-head,.page-tools,.studio .studio-top,.studio .preview-toolbar{padding-inline:max(32px,calc((100% - 1060px)/2))}
+ .studio .section-index>*{max-width:860px}
+ .studio .section-list{margin-block:26px}
+ .section-list button:hover{background:#edf6ef}
+ .section-back span{display:inline;font-weight:600;font-size:15px}
+ .page-tools h2{text-align:center}
+ .studio .studio-top>a.btn{display:flex;flex:none}
+ .studio .studio-top .editor-state{flex:1}
+ .studio .section-list button{padding-inline:22px}
+ .studio-sheet[open]{margin-block:auto;inset:0;border-radius:20px;height:max-content}
+ .studio .preview-panel:has(#sitePreview.mobile){background:#e3ece6}
+}
+
+.studio:not(.has-update) .studio-top{display:none}
+.studio .section-index{padding-bottom:max(28px,env(safe-area-inset-bottom))}
+.studio .studio-top .btn{min-width:100px}
+.studio .preview-toolbar{justify-content:space-between}
+.studio .preview-toolbar #pageSettings{font-weight:600;text-decoration:none;background:#e4efe9;border-radius:9px;padding:8px 12px}
+.studio .preview-toolbar #textList{padding-inline:10px}
+.studio #lineSheet .line-edit{padding:4px}
+body:has(.studio) .confirm-dialog p{white-space:pre-line;max-height:45dvh;overflow:auto}
+@media(max-height:510px) and (max-width:1000px){
+ .studio .page-tools{padding-block:3px}
+ .studio .preview-toolbar{padding-block:2px}
+}
+
+.studio-loading{margin:16px auto;max-width:850px}
+.studio-loading .field{height:56px;margin-block:8px}
+.studio .hero-editor h3{display:none}
+.studio .preview-toolbar [hidden]{display:none}
+.studio .text-studio .line-edit [hidden]{display:none}
+.studio .line-edit #textState{font-size:13px}
+@media(max-height:510px) and (max-width:1000px){
+ .studio:has(#fields :is(input,textarea):focus) .studio-head{display:none}
+ .studio:not([data-mode=settings]) #languageSlot{display:none}
+ .studio:not([data-mode=settings]){grid-template-areas:"head modes" "content content" "actions actions";grid-template-columns:52px 1fr;grid-template-rows:auto minmax(0,1fr) auto}
+ .studio:not([data-mode=settings]) .studio-head{padding:0 3px}
+ .studio:not([data-mode=settings]) .studio-head h1{display:none}
+}

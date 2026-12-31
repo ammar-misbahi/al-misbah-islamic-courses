@@ -1,9 +1,11 @@
 // Only static copy is editable. Never snapshot a student's input, financial
 // figures, signed-in identity, private messages or account-specific details.
-const exclude='script,style,svg,textarea,code,[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,.hero-price strong,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
+const exclude='script,style,svg,textarea,code,noscript,pre,template,[data-pen-layer],[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,.hero-price strong,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
 type Entry={key:string;original:string;value:string;node:Text};
 const originals=new WeakMap<Text,{original:string;last:string}>();
 let copy:Record<string,string>={},entries:Entry[]=[];
+let refreshPens:((enabled:boolean,entries:Entry[])=>void)|undefined;
+let values:(()=>Entry[])|undefined;
 let preview=false,started=false,scheduled=false,editing=false;
 function code(value:string){
  let h=2166136261;
@@ -38,16 +40,21 @@ function scan(){
   info.last=result;
   if(preview)next.push({key,original,value,node});
  }
+ if(preview&&values)next.unshift(...values());
  entries=next;
+ refreshPens?.(editing,entries);
  if(preview)window.parent.postMessage({type:'text-catalog',items:entries.map(({key,original,value})=>({key,original,value}))},location.origin);
 }
 function queue(){
  if(!scheduled){scheduled=true;requestAnimationFrame(scan)}
 }
-function choose(entry:Entry){
+function choose(entry:{key:string}){
  window.parent.postMessage({type:'select-text',key:entry.key},location.origin);
 }
 function inspector(){
+ void import('./preview-pens').then(module=>{
+  values=module.valueTargets;refreshPens=module.pens(choose);queue();
+ });
  const style=document.createElement('style');
  style.textContent='html.pick-copy :is(h1,h2,h3,p,summary,li,label,span,strong,small,b,i,a,button):hover{outline:2px dashed #cd8a22;outline-offset:3px;cursor:text}';
  document.head.append(style);
@@ -55,6 +62,7 @@ function inspector(){
   if(event.origin!==location.origin||event.source!==parent)return;
   if(event.data?.type==='pick-mode'){
    editing=event.data.enabled;
+   refreshPens?.(editing,entries);
    document.documentElement.classList.toggle('pick-copy',editing);
   }
   if(event.data?.type==='locate-copy'){
@@ -68,6 +76,7 @@ function inspector(){
  });
  document.addEventListener('click',event=>{
   const target=event.target as HTMLElement;
+  if(target.hasAttribute('data-pen-layer'))return;
   const link=target.closest('a');
   if(link)event.preventDefault();
   if(!editing)return;
@@ -82,7 +91,7 @@ export function renderText(values:Record<string,string>,isPreview:boolean){
  if(!started){
   started=true;
   if(preview)inspector();
-  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true,characterData:true});
+  new MutationObserver(queue).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:isPreview,attributeFilter:isPreview?['open','hidden']:undefined});
  }
  queue();
 }

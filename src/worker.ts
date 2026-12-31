@@ -253,7 +253,7 @@ async function api(req:Request,env:Env){
   const ownerAuth=createOwnerAuth(db,client,env.ADMIN_EMAIL!,env.SESSION_SECRET!,url.origin);
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
-  if(path==='/api/admin/chat'&&method==='GET')return json({ok:true});
+  if((path==='/api/admin/chat'||path==='/api/admin/editor-access')&&method==='GET')return json({ok:true});
   if(socket)return await upgrade(env.CHAT,{admin:true,session:await digest(session.session.id),id:'owner',email:'',name:'Teacher',expires:new Date(session.session.expiresAt).getTime()});
   if(path==='/api/admin/logout'&&method==='POST'){
    const response=await ownerAuth.api.signOut({headers:req.headers,asResponse:true});
