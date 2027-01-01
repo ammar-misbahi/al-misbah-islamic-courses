@@ -194,9 +194,9 @@ html.dark .fee-selector button[aria-pressed=true] { border-color:var(--accent) }
 #selectedPlanPrice .application-total { font-family:var(--title); font-weight:700; font-size:22px }
 dialog.review-application>strong { background:#083f2c; color:#fff5de; padding:12px 15px; border-radius:10px; font-family:var(--title); font-size:23px; display:block }
 @media(max-width:740px){
- #topics .grid>article:not(.bleeding-card) { display:grid; grid-template-columns:28% 1fr; align-items:stretch }
- #topics .grid>article:not(.bleeding-card)>img { height:100%; object-fit:cover; aspect-ratio:auto; border-radius:0 }
- #topics .grid>article:not(.bleeding-card)>div { padding:14px }
+ #topics .grid>article { display:grid; grid-template-columns:28% 1fr; align-items:stretch }
+ #topics .grid>article>img { height:100%; object-fit:cover; aspect-ratio:auto; border-radius:0 }
+ #topics .grid>article>div { padding:14px }
  #topics .grid h3 { font-size:22px; margin:0 }
  #topics .grid p { font-size:15px; margin:6px 0 }
  #topics .read { margin-block:4px 0 }
@@ -277,7 +277,20 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 .hero+#topics { padding-top:92px }
 #topics .grid { padding:0; position:relative; grid-auto-flow:row dense; gap:22px; isolation:isolate }
 #topics .grid>article { min-width:0; transform:none; border-color:var(--line); box-shadow:0 4px 15px #432f0e0a }
-#topics .grid>article:not(.bleeding-card)>img { aspect-ratio:1.77; height:auto }
+#topics .grid>article>img { aspect-ratio:1.77; height:auto }
+/* Seven lessons on wide screens, with the shorter second row centred. */
+@media(min-width:1200px){
+ #topics .grid { grid-template-columns:repeat(8,minmax(0,1fr)) }
+ #topics .grid>article { grid-column:span 2 }
+ #topics .grid>article:nth-of-type(5) { grid-column:2 / span 2 }
+ #topics .grid>article:nth-of-type(6) { grid-column:4 / span 2 }
+ #topics .grid>article:nth-of-type(7) { grid-column:6 / span 2 }
+ #topics .grid>article>div { padding:19px 19px 12px }
+ #topics .grid>article h3 { font-size:clamp(21px,1.7vw,25px) }
+}
+@media(min-width:1011px) and (max-width:1199px){
+ #topics .grid>article:nth-of-type(7) { grid-column:2 }
+}
 #topics .grid h3 { font-weight:bold }
 #topics .grid :is(article,.read):hover { text-decoration:none }
 #topics .grid>article:has(button[aria-expanded=true]) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
@@ -325,8 +338,61 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 #admission-rules { grid-column:1/-1; margin-top:22px; border-top:1px solid var(--rule) }
 #admission-rules .prose { width:100%; padding:26px 0 0; margin:0 }
 .join-overview { border-bottom:1px solid var(--line) }
-.join-quick,.help-actions { display:flex; gap:18px; align-items:center; flex-wrap:wrap }
-.join-quick p { max-width:54ch; flex:1 1 300px; margin:0; color:var(--sub); font-size:18px }
+.help-actions { display:flex; gap:18px; align-items:center; flex-wrap:wrap }
+.zoom-icon { display:block; flex:none; width:36px; height:auto; aspect-ratio:1; border-radius:23% }
+.course-facts .zoom-icon { width:clamp(26px,2.75vw,40px) }
+.tag.zoom-tag { display:flex; align-items:center; gap:12px; letter-spacing:1.4px }
+.tag.zoom-tag:before { display:none }
+.zoom-panel {
+ display:grid; grid-template-columns:minmax(260px,34%) minmax(0,1fr);
+ background:var(--panel); border:1px solid var(--line); border-radius:20px; overflow:hidden;
+ box-shadow:0 8px 28px #1627180a; overflow-wrap:anywhere
+}
+[data-page=join] .zoom-panel { margin-top:clamp(22px,4vw,58px) }
+.zoom-app {
+ position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:center; justify-content:center;
+ padding:32px 18px; gap:14px; background:var(--soft); color:var(--ink); border-inline-end:1px solid var(--line)
+}
+.zoom-app:before {
+ content:""; position:absolute; inset:0; z-index:-1; background:url(/pattern.svg) center / 58px;
+ opacity:.65; mask-image:linear-gradient(140deg,#000,transparent 37%,transparent 65%,#000)
+}
+.dark .zoom-app:before { opacity:.21 }
+.zoom-app .zoom-icon { width:clamp(66px,6.4vw,88px); box-shadow:0 4px 14px #043c8224 }
+.zoom-app strong { font:700 clamp(20px,2vw,28px)/1.24 Georgia,serif; letter-spacing:-.025em; text-align:center }
+.zoom-app span {
+ display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:44px; padding:8px 17px;
+ color:var(--ink); background:var(--panel); border:1px solid var(--rule); border-radius:10px;
+ font-size:15px; font-weight:600; text-align:center
+}
+.zoom-app:is(:hover,:focus-visible) { color:var(--ink); text-decoration:none }
+.zoom-app:is(:hover,:focus-visible) span { border-color:var(--ink); box-shadow:0 2px 8px #07352212 }
+.zoom-app:focus-visible { outline-offset:-5px }
+.join-guide { padding:clamp(24px,3.2vw,46px); align-self:center }
+.join-quick p { max-width:52ch; margin:0; color:var(--ink); font-size:clamp(18px,1.6vw,21px); line-height:1.55 }
+.join-quick:has(+ .join-steps:not([hidden])) { display:none }
+.join-steps { counter-reset:join-step; --step:34px; --indent:calc(var(--step) + 16px) }
+.join-steps .info {
+ display:block; counter-increment:join-step; padding-inline-start:var(--indent); transform:none;
+ background:none; border:none; border-radius:0; overflow:visible; box-shadow:none
+}
+.join-steps .info:first-child { padding-bottom:24px }
+.join-steps .info:before {
+ content:counter(join-step); position:absolute; inset-inline-start:0; top:0;
+ display:grid; place-items:center; width:var(--step); height:var(--step); border-radius:50%;
+ font:bold 17px Georgia,serif; color:var(--ink); border:1px solid var(--rule); background:var(--soft)
+}
+.join-steps .info:first-child:after {
+ content:""; position:absolute; inset-inline-start:calc(var(--step) / 2); width:1px;
+ top:calc(var(--step) + 5px); bottom:4px; background:var(--rule)
+}
+.join-steps h2 { font-size:clamp(22px,2vw,28px); margin:0 0 7px; line-height:1.3 }
+.join-steps p { margin:0; color:var(--sub); line-height:1.58; font-size:16px }
+.join-guide .request-invite {
+ min-height:52px; height:auto; margin-top:24px; padding:12px 20px; white-space:normal;
+ line-height:1.45; text-align:center; gap:10px; font-size:16px
+}
+.join-steps:not([hidden])+.request-invite { margin-inline-start:50px; max-width:calc(100% - 50px) }
 .help-overview { background:var(--soft) }
 .help-actions .btn { min-height:48px; min-width:135px }
 #support-links .networks { margin-bottom:0 }
@@ -344,8 +410,8 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
  .hero+#topics { padding-top:66px }
  #topics { padding-block:32px }
  #topics .grid { gap:14px }
- #topics .grid>article:not(.bleeding-card)>img { height:100%; aspect-ratio:auto; min-height:0 }
- #topics .grid>article:not(.bleeding-card)>div { min-width:0; padding:12px 14px 8px }
+ #topics .grid>article>img { height:100%; aspect-ratio:auto; min-height:0 }
+ #topics .grid>article>div { min-width:0; padding:12px 14px 8px }
  #topics .grid>article .read { font-size:14px; margin:0 }
  #topics .lesson-reader { padding:18px }
  #topics .lesson-reader h3 { padding-inline-end:0 }
@@ -360,9 +426,27 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
  .journey .chapter { padding-block:24px }
  .enrol-guide .section-title { margin:0 }
  #admission-rules { order:0; margin-top:0 }
- .help-actions,.join-quick { gap:12px }
+ .help-actions { gap:12px }
  .help-actions .btn { flex:1; min-width:0; padding-inline:8px }
- .join-quick .btn { width:100%; white-space:normal; text-align:center }
+ .course-facts .zoom-icon { width:24px }
+ .tag.zoom-tag { gap:9px; letter-spacing:1px }
+ .zoom-tag .zoom-icon { width:32px }
+ .zoom-panel { grid-template-columns:minmax(0,1fr); border-radius:16px }
+ .zoom-app {
+  display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:15px; row-gap:0;
+  border-inline-end:none; border-bottom:1px solid var(--line); padding:18px 20px 14px
+ }
+ .zoom-app .zoom-icon { width:clamp(52px,15vw,70px); grid-row:span 2; margin-bottom:4px }
+ .zoom-app strong { justify-self:start; font-size:clamp(19px,5.3vw,24px) }
+ .zoom-app span { background:none; padding:5px 0; border:0; justify-self:start; min-height:40px; color:var(--accent); gap:7px }
+ .zoom-app span svg { width:18px }
+ .zoom-app:is(:hover,:focus-visible) span { box-shadow:none; text-decoration:underline; text-underline-offset:4px }
+ .join-guide { padding:22px 18px 18px }
+ .join-steps { --step:27px; --indent:39px }
+ .join-steps h2 { font-size:21px }
+ .join-steps p { font-size:15px }
+ .join-steps .info:first-child { padding-bottom:18px }
+ .zoom-panel .join-guide .request-invite { padding:11px 12px; font-size:15px; width:100%; max-width:none; margin:20px 0 0 }
  .join-quick p { font-size:16px }
  .home-answers,.time-overview>.section-title,.join-overview>.section-title,.help-overview>.section-title { width:90% }
 }
@@ -371,14 +455,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 /* Section links keep their own place when a translation wraps. */
 #topics .read:hover,#topics .read:focus { box-shadow:none; filter:none; text-decoration:none }
 #topics .read:focus-visible { outline:0 }
-#topics .bleeding-card { grid-column:1/-1; display:grid; grid-template-columns:calc((100% - 44px)/3) minmax(0,1fr) }
-#topics .bleeding-card>img { height:100%; aspect-ratio:3/2; object-fit:cover }
-#topics .bleeding-card>div { justify-content:center; padding:clamp(20px,2.5vw,38px) }
-#topics .bleeding-card p { margin:8px 0 12px; max-width:69ch }
-#topics .bleeding-card .read { margin:0 }
-@media(min-width:741px) and (max-width:1010px){
- #topics .bleeding-card { grid-template-columns:38% minmax(0,1fr) }
-}
 .lesson-reader .bleeding-graphic { display:grid; grid-template-columns:1fr 1.1fr; background:var(--soft); border:1px solid var(--line); border-radius:12px; overflow:hidden; align-items:center }
 .lesson-reader .bleeding-graphic img { width:100%; height:auto }
 #topics .lesson-reader .bleeding-legend :is(li,p) { font-size:14px; color:var(--ink) }
@@ -408,9 +484,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
  .class-overview>.wrap { padding-bottom:38px }
 }
 @media(max-width:740px){
- #topics .bleeding-card { grid-template-columns:minmax(0,1fr) }
- #topics .bleeding-card>img { height:auto }
- #topics .bleeding-card>div { padding:16px 14px 8px }
  .lesson-reader .bleeding-graphic,#chapter-index { grid-template-columns:1fr }
  .wrap.tutor .mentor { padding-block:24px 0 }
  .wrap.tutor .mentor .portrait { width:clamp(122px,35vw,166px) }

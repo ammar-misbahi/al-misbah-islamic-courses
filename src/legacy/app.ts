@@ -5,6 +5,7 @@ if(['en','ur','hi'].includes(requestedLang))lang=requestedLang
 if(!['en','ur','hi'].includes(lang))lang='en'
 const t=(en,u,h)=>ur?u:lang==='hi'?(h||hi[en]||en):en,svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+d+'</svg>',icon=d=>svg('<path d="'+d+'"/>')
 const wa=icon('M21.5 11.8a9.5 9.5 0 0 1-14 8.4L2 22l1.6-5.4A9.5 9.5 0 1 1 21.5 11.8Z M8 7q-2 1 0 5t7 5q2 0 2-2l-3-1.6-1.3 1.2q-2.7-1-3.6-3.8L10.3 9 9 7Z')
+const zoomIcon='<img class="zoom-icon" src="/zoom-workplace.png" width="60" height="60" decoding="async" alt="">'
 const brand='<a class="brand" href="/" dir="ltr" aria-label="Al Misbah Islamic Courses"><svg viewBox="0 0 54 54" aria-hidden="true"><path fill="#c49038" stroke="none" d="M27 0q0 5-7 9h14Q27 5 27 0M20 11h14l-2 11-5 5-5-5Z"/><path stroke="#fff4cc" d="M26 14v6m3-6v6"/><path fill="currentColor" stroke="none" d="M27 45Q22 29 4 28L7 13Q24 18 27 38Q30 18 47 13L50 28Q32 29 27 45M26 49Q16 38 0 38L3 31Q19 32 26 49M28 49Q35 32 51 31L54 38Q38 38 28 49"/><path d="M3 43q12-1 24 8 12-9 24-8"/></svg><span>Al Misbah <small>Islamic Courses</small></span></a>'
 const bleedingTypes=[
  ['Haiz','حیض','हैज़','Menstruation','ماہواری','माहवारी'],
@@ -17,28 +18,50 @@ function productImage(alt=''){
 function bleedingGraphic(){
  return `<figure class="bleeding-graphic">${productImage(t('Sanitary pad, tampons, menstrual cup and an illustrative sample of menstrual bleeding','سینیٹری پیڈ، ٹیمپون، ماہواری کا کپ اور خون کی علامتی تصویر','सैनिटरी पैड, टैम्पॉन, मेंस्ट्रुअल कप और माहवारी के ख़ून का संकेत'))}<div class="bleeding-legend"><p class="products-label">${t('Sanitary pad · Tampon · Menstrual cup','سینیٹری پیڈ • ٹیمپون • ماہواری کا کپ','सैनिटरी पैड · टैम्पॉन · मेंस्ट्रुअल कप')}</p><ul class="bleeding-types">${bleedingTypes.map(([a,b,c,d,e,f])=>`<li><strong>${t(a,b,c)}</strong><span>${t(d,e,f)}</span></li>`).join('')}</ul><figcaption>${t('Educational illustration. Appearance alone does not determine the ruling.','تعلیمی تصویر۔ صرف خون کی شکل سے حکم طے نہیں ہوتا۔','शैक्षिक चित्र। सिर्फ़ ख़ून की शक्ल से हुक्म तय नहीं होता।')}</figcaption></div></figure>`
 }
-const bleedingHighlights=[
- ['Definitions & differences','تعریف اور فرق','पहचान और फ़र्क़'],
- ['Duration & purity rules','مدت اور طہارت کے احکام','मुद्दत और पाकी के अहकाम'],
- ['Salah, fasting & ghusl','نماز، روزہ اور غسل','नमाज़, रोज़ा और ग़ुस्ल'],
- ['Practical examples & Q&A','عملی مثالیں اور سوال و جواب','अमली मिसालें और सवाल-जवाब']
-]
 function lessonCard([a,b,c,d],i){
  const fiqh=i===6
- const title=fiqh?tr('Islamic rulings on Haiz, Nifas and Istihaza|حیض، نفاس اور استحاضہ کے شرعی مسائل|हैज़, निफ़ास और इस्तिहाज़ा के शरई मसाइल'):t(a,b)
- const summary=fiqh?tr('In this lesson, we’ll explain the differences between these three conditions and teach the rules of purification, ghusl, prayer and fasting for each, using everyday examples.|اس سبق میں حیض، نفاس اور استحاضہ کا فرق سمجھایا جائے گا اور ہر حالت میں طہارت، غسل، نماز اور روزے کے شرعی مسائل آسان مثالوں سے پڑھائے جائیں گے۔|इस सबक़ में हैज़, निफ़ास और इस्तिहाज़ा का फ़र्क़ समझाया जाएगा। हर हालत में पाकी, ग़ुस्ल, नमाज़ और रोज़े के शरई मसाइल आसान मिसालों से पढ़ाए जाएँगे।'):t(c,d)
  const image=fiqh?productImage():`<img loading="lazy" decoding="async" src="/${i}.webp" alt="">`
  return `<article${fiqh?' id="haiz-nifas-istihaza" class="bleeding-card"':''}>
   ${image}
-  <div><h3>${title}</h3><p>${summary}</p>
+  <div><h3>${t(a,b)}</h3><p>${t(c,d)}</p>
    <button class="read" data-topic="${i}" aria-expanded="false">${t("View lesson details","سبق کی تفصیل","और जानें")} <span aria-hidden="true">＋</span></button>
   </div>
-  ${fiqh?`<template class="lesson-extras">${bleedingGraphic()}<div class="bleeding-content"><h4>${t('What we will teach','ہم کیا پڑھائیں گے؟','हम क्या पढ़ाएँगे?')}</h4><ul class="bleeding-highlights">${bleedingHighlights.map(x=>`<li>${t(...x)}</li>`).join('')}</ul></div></template>`:''}
+  ${fiqh?`<template class="lesson-extras">${bleedingGraphic()}</template>`:''}
  </article>`
 }
 const themeLabel=()=>dark?t('Light mode','روشن موڈ'):t('Dark mode','ڈارک موڈ')
 const themeGlyph=()=>dark?icon('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'):icon('M21 14A9.6 9.6 0 0 1 10 3 9.4 9.4 0 1 0 21 14Z')
-let pendingDialog=0,menuListeners
+let menuListeners
+// Ordinary page links stay native. Carry just the clicked route across
+// the navigation so the new page can animate its active underline once.
+function navIndicator(nav){
+ const active=nav.querySelector(':scope > a[aria-current="page"]')
+ const key='al-misbah-nav'
+ try{
+  const move=JSON.parse(sessionStorage.getItem(key))
+  sessionStorage.removeItem(key)
+  if(active&&move?.to===active.pathname&&Date.now()-move.at<10000&&
+    matchMedia('(min-width:1161px) and (prefers-reduced-motion:no-preference)').matches){
+   const source=[...nav.children].find(a=>a.pathname===move.from)
+   if(source){
+    const start=source.getBoundingClientRect(),end=active.getBoundingClientRect()
+    if(end.width&&start.width){
+     active.style.setProperty('--line-from',`translateX(${start.left-end.left}px) scaleX(${start.width/end.width})`)
+     active.classList.add('nav-arrival')
+     const clear=()=>active.classList.remove('nav-arrival')
+     active.addEventListener('animationend',clear,{once:true})
+     active.addEventListener('animationcancel',clear,{once:true})
+    }
+   }
+  }
+ }catch{}
+ nav.addEventListener('click',event=>{
+  const target=event.target.closest('a')
+  if(!active||target?.parentElement!==nav||target===active||event.defaultPrevented||
+     event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+  try{sessionStorage.setItem(key,JSON.stringify({from:active.pathname,to:target.pathname,at:Date.now()}))}catch{}
+ })
+}
 function render(){
 ur=lang==='ur'
 const opened=[...document.querySelectorAll('details')].map(d=>d.open)
@@ -60,7 +83,6 @@ const faq=[
 ['How do I join on Zoom?','زوم کلاس میں کیسے شامل ہوں؟','After admission, request your Zoom link and passcode on WhatsApp.','داخلے کے بعد زوم لنک اور پاس کوڈ واٹس ایپ پر حاصل کریں۔']]
 topics.concat(faq).forEach(([a,b,c],i)=>{hi[a]=hindi[i][0];hi[c]=hindi[i][1]})
 const madina=t('Green Dome · Madinah','گنبدِ خضرا • مدینہ منورہ','गुम्बद-ए-ख़ज़रा • मदीना')
-const privacy=t("Privacy policy","رازداری کی پالیسی","प्राइवेसी नीति")
 const label=tr('WhatsApp|واٹس ایپ|WhatsApp'),syll=t('Curriculum','نصاب')
 const root=document.querySelector('#app')
 const reuse=!location.search.includes('editorPreview') && lang==='en' && root.dataset.prerendered==='1'
@@ -78,12 +100,12 @@ if(!reuse){
 <button id="dome" aria-haspopup="dialog" aria-label="${madina}"><img src="/dome-preview.webp" alt=""><span>${t("Madinah","مدینہ منورہ","मदीना")}</span></button></div></div><div class="wrap course-facts">
 <a href="#class-times">${icon('M3 6h18v15H3zM3 10h18M7 3v5m10-5v5')}<span><b data-start>${t("Starts 1 Ramadan","آغاز یکم رمضان سے")}</b><small data-moon-note>${tr('Subject to moon sighting|رؤیت ہلال کے مطابق|चाँद दिखने पर')}</small></span></a>
 <a href="#class-times">${icon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2')}<span><b>${tr('Class times|اوقات کلاس|क्लास का समय')}</b><small dir="ltr" data-home-time><span data-time="Morning">10:30 AM</span><span aria-hidden="true"> / </span><span data-time="Night">10:00 PM</span> IST</small></span></a>
-<a href="#join-info">${icon('M3 5h12v14H3zM15 10l6-4v12l-6-4')}<span><b>${t('1 hour daily','روزانہ ایک گھنٹہ')}</b><small>${t('Live on Zoom','براہِ راست زوم پر')}</small></span></a>
+<a href="#join-info">${zoomIcon}<span><b>${t('1 hour daily','روزانہ ایک گھنٹہ')}</b><small>${t('Live on Zoom','براہِ راست زوم پر')}</small></span></a>
 <a href="#get-help">${icon('M4 4h16v13H9l-5 4V4M8 9h8M8 13h5')}<span><b>${tr('Daily Q&A|روزانہ سوال جواب|रोज़ सवाल-जवाब')}</b><small>${tr('Ask your teacher|استاد سے پوچھیں|उस्ताद से पूछें')}</small></span></a></div></section>`,
    mentor:(brief=false)=>`<div class="mentor row">
 ${portrait}
 <div class="mentor-copy"><span>${t('Your teacher','آپ کے مدرس','आपके उस्ताद')}</span>${brief?`<h2 data-teacher-name>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی')}</h2>`:''}<b>${tr('Islamic jurisprudence and Ifta|فقہ و افتاء|फ़िक़्ह और इफ़्ता')}</b><small>${t('15 years of study at Al Jamiatul Ashrafia','جامعہ اشرفیہ میں ۱۵ سال تعلیم','जामिया अशरफ़िया में 15 साल की पढ़ाई')}</small><small>${t('2 years of teaching experience','۲ سال کا تدریسی تجربہ','2 साल पढ़ाने का तजुर्बा')}</small><p class="teacher-intro">${tr('Maulana Ammar Misbahi grew up in Mubarakpur, Azamgarh. At Al Jamiatul Ashrafia (Ashrafiya), he memorised the Qur’an before studying Dars-e-Nizami and Islamic law.|مولانا عمار مصباحی کی پرورش مبارک پور، اعظم گڑھ میں ہوئی۔ جامعہ اشرفیہ میں قرآن حفظ کرنے کے بعد انہوں نے درسِ نظامی اور فقہ کی تعلیم حاصل کی۔|मौलाना अम्मार मिस्बाही की परवरिश मुबारकपुर, आज़मगढ़ में हुई। जामिया अशरफ़िया में क़ुरआन हिफ़्ज़ करने के बाद उन्होंने दर्स-ए-निज़ामी और फ़िक़्ह की पढ़ाई की।')}</p><span data-bio-end></span></div></div>`,
-   schedule:()=>`<section id="zoom" class="schedule wrap"><div class="row"><div><div class="tag">${t("Zoom classroom","زوم کلاس","ज़ूम क्लास")}</div><b>${t('Starts 1 Ramadan','آغاز یکم رمضان سے')}</b><p>${t('Expected 9 February 2027 in India, subject to moon sighting.','بھارت میں متوقع تاریخ ۹ فروری ۲۰۲۷ ہے۔ حتمی تاریخ چاند دیکھ کر طے ہوگی۔','भारत में 9 फ़रवरी 2027 से शुरू होने की उम्मीद है। तारीख़ चाँद दिखने पर तय होगी।')}</p><p></p></div>
+   schedule:()=>`<section id="zoom" class="schedule wrap"><div class="row"><div><div class="tag zoom-tag">${zoomIcon}${t("Zoom classroom","زوم کلاس","ज़ूम क्लास")}</div><b>${t('Starts 1 Ramadan','آغاز یکم رمضان سے')}</b><p>${t('Expected 9 February 2027 in India, subject to moon sighting.','بھارت میں متوقع تاریخ ۹ فروری ۲۰۲۷ ہے۔ حتمی تاریخ چاند دیکھ کر طے ہوگی۔','भारत में 9 फ़रवरी 2027 से शुरू होने की उम्मीद है। तारीख़ चाँद दिखने पर तय होगी।')}</p><p></p></div>
 <div class="schedule-choices">${sessionCards('schedule')}</div></div></section>`,
    topics:(action='',plan='')=>`<section class="wrap" id="topics"><div class="section-title"><h2>${t('What you’ll learn','آپ کیا سیکھیں گے؟')}</h2>${action}</div>${plan}
 <div class="grid">${topics.map(lessonCard).join('')}</div></section>`,
@@ -124,7 +146,7 @@ ${sessionCards('fees')}
  <main id="top" data-page="${key}" tabindex="-1">${body}</main>
  <dialog aria-labelledby="heading"></dialog><footer><div class="wrap footer-main">
  <div class="footer-brand">${brand}<a class="row" href="${contact}">${wa} <bdi dir="ltr">+91 6307133237</bdi></a>
- <button id="privacy" class="under quick-privacy">${tr("Privacy summary|رازداری کا خلاصہ|गोपनीयता सार")}</button></div>
+ </div>
  ${footerGroups}</div></footer><a class="btn float" href="${contact}" aria-label="${label}">${wa}</a>`
 }
 delete root.dataset.prerendered
@@ -132,6 +154,7 @@ document.querySelectorAll('details').forEach((d,i)=>{if(i<opened.length)d.open=o
 if(document.querySelector('#apply'))bindApplication()
 bindPageLinks()
 const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
+navIndicator(nav)
 function toggleMenu(open){nav.classList.toggle('expanded',open);menu.setAttribute('aria-expanded',String(open))}
 menu.onclick=()=>{
  const open=!nav.classList.contains('expanded')
@@ -161,29 +184,13 @@ menuListeners=new AbortController()
 document.addEventListener('pointerdown',closeOutside,{signal:menuListeners.signal})
 document.addEventListener('focusin',closeOutside,{signal:menuListeners.signal})
 const dialog=document.querySelector('dialog')
-// Only the photo viewer and privacy summary require a dialog.
-async function show(i){
- const request=++pendingDialog
+const dome=document.querySelector('#dome')
+if(dome)dome.onclick=()=>{
  const close=`<form method="dialog"><button aria-label="${t('Close','بند کریں','बंद करें')}">×</button></form>`
- if(i===-3)dialog.innerHTML=`${close}<img class="fullDome" src="/madinah.jpg" alt="${madina}"><section><h2 id="heading">${madina}</h2></section>`
- else{
-  try{
-   const policy=policyText||(await import('/privacy-copy.js')).default
-   if(request!==pendingDialog||!dialog.isConnected)return
-   const body=(tr(notice)+'|'+t(...policy)).split('|').map(x=>'<p>'+x+'</p>').join('')
-   dialog.innerHTML=`${close}<section><h2 id="heading">${privacy}</h2>${body}<a class="btn" href="${contact}">${wa}${label}</a></section>`
-   document.dispatchEvent(new Event('course-dialog-ready'))
-  }catch{
-   if(request!==pendingDialog||!dialog.isConnected)return
-   dialog.innerHTML=close+'<button id="heading">'+t('Retry','دوبارہ کوشش کریں','फिर कोशिश करें')+'</button>'
-   dialog.querySelector('#heading').onclick=()=>{dialog.close();show(i)}
-  }
- }
+ dialog.innerHTML=`${close}<img class="fullDome" src="/madinah.jpg" alt="${madina}"><section><h2 id="heading">${madina}</h2></section>`
  dialog.scrollTop=0
  dialog.showModal()
 }
-if(document.querySelector('#dome'))document.querySelector('#dome').onclick=()=>show(-3)
-document.querySelector('#privacy').onclick=()=>show(-1)
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 const main=document.querySelector('main')
 if(main.querySelector('#topics,#about-me,[data-disclose]')){
@@ -202,7 +209,7 @@ if(main.querySelector('#topics,#about-me,[data-disclose]')){
  const signal=menuListeners.signal
  main.addEventListener('click',queueLesson,{signal})
  window.addEventListener('hashchange',clearPending,{signal})
- const init=()=>import('/reader.js?v=2').then(({attach})=>{
+ const init=()=>import('/reader.js?v=3').then(({attach})=>{
   if(!main.isConnected||signal.aborted)return
   main.removeEventListener('click',queueLesson)
   window.removeEventListener('hashchange',clearPending)
@@ -245,4 +252,3 @@ openApplicationLink()
 window.addEventListener('hashchange',openApplicationLink)
 window.addEventListener('hashchange',openQuestion)
 window.addEventListener('hashchange',changeLessonView)
-document.addEventListener('cancel-course-dialog',()=>{pendingDialog++})

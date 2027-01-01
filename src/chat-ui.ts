@@ -93,7 +93,7 @@ function login(account:Account){
    document.head.append(script);
   };
  }else{choice.disabled=true;slot.append(choice)}
- card.append(slot,link(admissionPath,'Apply without signing in →'),link('/contact/','Contact the teacher'),link('/privacy/','Privacy'));
+ card.append(slot,link(admissionPath,'Apply without signing in →'),link('/contact/','Contact the teacher'));
  panel.replaceChildren(card);
 }
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
@@ -117,7 +117,7 @@ function records(side:HTMLElement,account:Account){
   }else row('Total fee','Pending');
   item.append(summary,list);side.append(item);
  }
- side.append(link('/admission/','New application →'),link('/privacy/','Privacy & corrections'));
+ side.append(link('/admission/','New application →'));
 }
 async function conversation(account:Account){
  const {io}=await import('socket.io-client');

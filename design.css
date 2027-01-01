@@ -86,23 +86,15 @@ dialog .fullDome{height:auto;max-height:65dvh;object-fit:contain;background:#022
 
 /* Dedicated women's fiqh lesson with respectful educational photography. */
 .bleeding-graphic{margin:0;display:flex;flex-direction:column;background:#073e34;color:#fff5dc;min-width:0;overflow:hidden}
-article .bleeding-graphic>.menstrual-products,dialog .bleeding-graphic>.menstrual-products{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;object-position:center;display:block}
-article .bleeding-legend,.bleeding-legend{display:flex;flex-direction:column;gap:11px;padding:15px 18px 19px;flex:1;justify-content:center}
+.bleeding-legend{display:flex;flex-direction:column;gap:11px;padding:15px 18px 19px;flex:1;justify-content:center}
 .bleeding-legend .products-label{text-align:center;font-size:14px;color:#fbe0ad;margin:0;font-weight:600}
 .bleeding-types{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .bleeding-types li{margin:0;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;background:#fff6e9;border:1px solid #e7c18b;border-radius:12px;padding:11px 6px;color:#193e31;line-height:1.35}
 .bleeding-types strong{font-size:16px;overflow-wrap:anywhere}
 .bleeding-types li>span:last-child{font-size:13px;line-height:1.4;overflow-wrap:anywhere;color:#514a48}
 .bleeding-graphic figcaption{text-align:center;line-height:1.45;font-size:12px;color:#ffdfb0}
-.bleeding-content h4{font-size:17px;margin:0 0 11px;color:var(--ink)}
-.bleeding-content p{margin-bottom:16px}
-.bleeding-highlights{padding-inline-start:1.2em;margin:0 0 18px;color:var(--sub);font-size:16px;display:grid;grid-template-columns:1fr 1fr;gap:9px 22px}
-.bleeding-highlights li::marker{color:var(--accent)}
-dialog .bleeding-graphic>.menstrual-products{max-height:none;object-fit:contain}
-dialog .bleeding-legend{padding-inline:20px}
-dialog .bleeding-types li{color:#193e31}
 [dir=rtl] .bleeding-types li{line-height:1.7}
-@media(max-width:740px){.bleeding-legend,article .bleeding-legend{padding:12px 10px 15px}.bleeding-types{gap:6px}.bleeding-types li{padding:9px 4px}.bleeding-types strong{font-size:15px}.bleeding-types li>span:last-child{font-size:12px}.bleeding-highlights{grid-template-columns:1fr}dialog .bleeding-legend{padding-inline:10px}}
+@media(max-width:740px){.bleeding-legend{padding:12px 10px 15px}.bleeding-types{gap:6px}.bleeding-types li{padding:9px 4px}.bleeding-types strong{font-size:15px}.bleeding-types li>span:last-child{font-size:12px}}
 
 dialog.journey{width:min(1000px,95%);max-height:90dvh;background:var(--bg);border:1px solid var(--line)}
 .journey-label{background:#083d32 url(pattern.svg);color:#ffdf9d;text-align:center;padding:20px 60px;font-weight:bold;font-size:1.05rem}

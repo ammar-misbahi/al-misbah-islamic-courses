@@ -10,7 +10,7 @@ const publicFiles=[
  'al-misbah-admission-banner.jpg','al-misbah-ammar.jpg','al-misbah-quran.jpg',
  'al-misbah-favicon-dark.png','al-misbah-favicon-dark.svg','al-misbah-favicon.png',
  'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-320.webp','cover-480.webp','cover-640.webp','cover.avif',
- 'dome-preview.webp','madinah.jpg','menstrual-products.webp','teacher.webp',
+ 'dome-preview.webp','madinah.jpg','menstrual-products.webp','teacher.webp','zoom-workplace.png',
  '0.webp','1.webp','2.webp','3.webp','4.webp','5.webp',
  'journey/campus.webp','journey/faith.webp','journey/milestone.webp',
  'journey/scholarship.webp','journey/teaching.webp','journey/vision.webp',
@@ -36,10 +36,9 @@ await writeFile('dist/favicon.ico',Buffer.concat([ico,icon]));
 for(const stylesheet of ['admission.css','public-layout.css','course-design.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
 for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/privacy.ts','src/legacy/pages.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
-// The full policy is needed on its own page or when the summary dialog opens.
+// Only the policy page needs its translated text.
 const policy=runInNewContext(source[2]+';policyText');
 const policyJSON=JSON.stringify(policy).replace(/</g,'\\u003c');
-await writeFile('dist/privacy-copy.js','export default '+policyJSON);
 const browser=[...source];
 browser[2]="const policyText=JSON.parse(document.getElementById('privacy-copy')?.textContent||'null')";
 await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});

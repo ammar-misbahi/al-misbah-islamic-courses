@@ -11,7 +11,7 @@ const routes={
  join:['/join-class/','Join class|کلاس میں شامل ہوں|क्लास जॉइन करें'],
  contact:['/contact/','Contact|رابطہ|संपर्क'],
  faq:['/faq/','FAQs|عام سوالات|आम सवाल'],
- privacy:['/privacy/','Privacy|رازداری|गोपनीयता'],
+ privacy:['/privacy/','Privacy policy|رازداری کی پالیسی|गोपनीयता नीति'],
  policies:['/policies/','Course policies|کورس کے اصول|कोर्स के नियम']
 }
 function journeyMarkup(profile){
@@ -38,7 +38,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const head=(heading,button)=>`<div class="section-title"><h2>${tr(heading)}</h2>${button}</div>`
  const footerGroup=(name,items)=>`<div class="footlinks"><strong>${tr(name)}</strong>${links(items)}</div>`
  const footerGroups=footerGroup('Explore|کورس کی تفصیل|कोर्स की जानकारी',['course','syllabus','teacher','schedule'])+
-  footerGroup('Admissions|داخلہ|दाख़िला',['fees','admission','policies','privacy'])+
+  footerGroup('Admissions|داخلہ|दाख़िला',['fees','admission','policies',...(key==='home'?['privacy']:[])])+
   footerGroup('Student help|طلبہ کی مدد|छात्र सहायता',['join','chat','faq','contact'])
  const nextStep=(route,label)=>`<div class="wrap next-step">${link(route,'under',tr(label)+' <span aria-hidden="true">→</span>')}</div>`
  const recoveryLinks=(keys)=>`<div class="wrap pathbar">${keys.map(k=>link(k,'',tr(routes[k][1])+' <span aria-hidden="true">↗</span>')).join('')}</div>`
@@ -66,21 +66,33 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const policies=()=>'<div class="wrap prose">'+terms+
     info('Payment and admission|فیس اور داخلہ|फ़ीस और दाख़िला','Confirm your place and amount with the teacher on WhatsApp. Pay only to the teacher’s verified QR. Submitting a form does not reserve a seat.|استاد سے واٹس ایپ پر سیٹ اور رقم کی تصدیق کریں۔ فیس صرف استاد کے تصدیق شدہ کیو آر پر دیں۔ صرف فارم سے سیٹ پکی نہیں ہوتی۔|WhatsApp पर उस्ताद से सीट और फ़ीस पक्की करें। सिर्फ़ उनके सत्यापित QR पर भुगतान करें। फ़ॉर्म से सीट पक्की नहीं होती।')+
     info('Class conduct|کلاس کے آداب|क्लास के नियम','Keep class links private. Do not record classmates or share personal questions in the group.|لنک نجی رکھیں۔ دوسروں کو ریکارڈ نہ کریں اور گروپ میں ذاتی سوالات نہ بھیجیں۔|लिंक निजी रखें। दूसरों की रिकॉर्डिंग न करें और समूह में निजी सवाल साझा न करें।')+'</div>'
- const joinGuide=(request=true)=>'<div class="wrap prose join-guide">'+
-   info('Before class|کلاس سے پہلے|क्लास से पहले','After confirmation, use your registered WhatsApp number to request the private invite. For a child, use the guardian’s number.|داخلے کی تصدیق کے بعد رجسٹرڈ واٹس ایپ نمبر سے لنک مانگیں۔ بچوں کے لیے سرپرست کا نمبر استعمال کریں۔|दाख़िले की पुष्टि के बाद अपने रजिस्टर्ड WhatsApp नंबर से निजी लिंक माँगें। बच्चों के लिए अभिभावक का नंबर इस्तेमाल करें।')+
-   (request?`<a class="btn request-invite" href="${zoom}">${tr('Request Zoom link on WhatsApp|واٹس ایپ پر زوم لنک مانگیں|WhatsApp पर Zoom लिंक माँगें')}</a>`:'')+
-   info('At class time|کلاس کے وقت|क्लास के समय','Open the invite in Zoom. Enter the passcode if prompted. Keep the link private and mute your microphone until you speak.|لنک زوم میں کھولیں، ضرورت ہو تو پاس کوڈ ڈالیں۔ لنک نجی رکھیں اور بات کرنے تک مائیک بند رکھیں۔|Zoom में लिंक खोलें। ज़रूरत हो तो पासकोड डालें। लिंक निजी रखें और बोलने तक माइक बंद रखें।')+'</div>'
+ const joinGuide=(compact=false)=>{
+  const request=compact?tr('Request Zoom link|زوم لنک لیں|Zoom लिंक माँगें')+' ↗':tr('Request Zoom link on WhatsApp|واٹس ایپ پر زوم لنک مانگیں|WhatsApp पर Zoom लिंक माँगें')
+  return `<div class="zoom-panel wrap">
+   <a class="zoom-app" href="https://zoom.us/download" target="_blank" rel="noopener noreferrer">
+    ${zoomIcon}
+    <strong dir="ltr">Zoom Workplace</strong>
+    <span>${icon('M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4')}${tr('Download app|ایپ ڈاؤن لوڈ کریں|ऐप डाउनलोड करें')}</span>
+   </a>
+   <div class="join-guide">
+    ${compact?`<div class="join-quick"><p>${tr('Already enrolled? Ask for your private Zoom link using your registered WhatsApp number.|داخلہ ہو چکا ہے؟ اپنے رجسٹرڈ واٹس ایپ نمبر سے زوم کا لنک طلب کریں۔|दाख़िला हो गया है? अपने रजिस्टर्ड WhatsApp नंबर से Zoom लिंक माँगें।')}</p></div>`:''}
+    <div class="join-steps"${compact?' id="joining" hidden':''}>
+     ${info('Before class|کلاس سے پہلے|क्लास से पहले','After confirmation, use your registered WhatsApp number to request the private invite. For a child, use the guardian’s number.|داخلے کی تصدیق کے بعد رجسٹرڈ واٹس ایپ نمبر سے لنک مانگیں۔ بچوں کے لیے سرپرست کا نمبر استعمال کریں۔|दाख़िले की पुष्टि के बाद अपने रजिस्टर्ड WhatsApp नंबर से निजी लिंक माँगें। बच्चों के लिए अभिभावक का नंबर इस्तेमाल करें।')}
+     ${info('At class time|کلاس کے وقت|क्लास के समय','Open the invite in Zoom. Enter the passcode if prompted. Keep the link private and mute your microphone until you speak.|لنک زوم میں کھولیں، ضرورت ہو تو پاس کوڈ ڈالیں۔ لنک نجی رکھیں اور بات کرنے تک مائیک بند رکھیں۔|Zoom में लिंक खोलें। ज़रूरत हो तो पासकोड डालें। लिंक निजी रखें और बोलने तक माइक बंद रखें।')}
+    </div>
+    <a class="btn request-invite" href="${zoom}">${wa}${request}</a>
+   </div>
+  </div>`
+ }
  const joinSection=()=>`<section class="join-overview" id="join-info">${head(routes.join[1],more('#joining',routes.join[1],'joining'))}
-  <div class="join-quick wrap"><p>${tr('Already enrolled? Ask for your private Zoom link using your registered WhatsApp number.|داخلہ ہو چکا ہے؟ اپنے رجسٹرڈ واٹس ایپ نمبر سے زوم کا لنک طلب کریں۔|दाख़िला हो गया है? अपने रजिस्टर्ड WhatsApp नंबर से Zoom लिंक माँगें।')}</p>
-  <a class="btn" href="${zoom}">${tr('Request Zoom link|زوم لنک لیں|Zoom लिंक माँगें')} ↗</a></div>
-  <div id="joining" hidden>${joinGuide(false)}</div></section>`
+  ${joinGuide(true)}</section>`
  const help=()=>`<section class="help-overview" id="get-help">${head(routes.contact[1],more('#support-links',routes.contact[1],'support-links'))}
   <div class="wrap help-actions">${link('chat','btn')}<a class="btn" href="${contact}">WhatsApp ↗</a></div>
   <div id="support-links" hidden>${supportLinks()}</div></section>`
  const questions=()=>`<div class="home-answers wrap">${p.faq(more('#questions',routes.faq[1],'questions'),faqSearch())}</div>`
  const steps=n=>`<ol class="apply-steps wrap">${['Batch|وقت|बैच','Details|تفصیلات|जानकारी','Review|جائزہ|समीक्षा'].map((label,i)=>`<li ${n===i?'aria-current="step"':''}><b>${i+1}</b>${tr(label)}</li>`).join('')}</ol>`
  const classroom=()=>`<section class="class-overview"><div class="wrap">
-  <div class="class-copy"><div class="tag">${tr('Live on Zoom|زوم پر براہِ راست|Zoom पर लाइव')}</div>
+  <div class="class-copy"><div class="tag zoom-tag">${zoomIcon}${tr('Live on Zoom|زوم پر براہِ راست|Zoom पर लाइव')}</div>
    ${head('Inside a class|کلاس میں کیا ہوگا؟|क्लास में क्या होगा?',more(routes.course[0],routes.course[1]))}
    <p>${tr('Watch how to perform wudu and salah, then ask about a step you find difficult. Bring questions from school or home to the daily discussion.|وضو اور نماز کا طریقہ دیکھیں، پھر جہاں مشکل ہو وہاں سوال پوچھیں۔ روزانہ کی گفتگو میں گھر یا اسکول سے متعلق سوال بھی کر سکتے ہیں۔|वुज़ू और नमाज़ का तरीक़ा देखें और जहाँ मुश्किल हो, सवाल पूछें। रोज़ की बातचीत में घर या स्कूल से जुड़े सवाल भी ला सकते हैं।')}</p>
   </div><div class="teacher-brief" id="your-teacher">${more(routes.teacher[0]+'#about-me',routes.teacher[1])}${p.mentor(true)}</div>
@@ -112,7 +124,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+faqSearch()+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
   join:()=>title('Join your Zoom class|زوم کلاس میں شامل ہوں|अपनी Zoom क्लास जॉइन करें')+'<div id="join-info">'+joinGuide()+'</div>'+liveTimes()+guide()+questions()+help(),
   contact:()=>title('Message the teacher|استاد سے رابطہ|उस्ताद से संपर्क')+supportLinks(),
-  privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+t(...policyText).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+nextStep('contact','Ask about your data|اپنی معلومات کے بارے میں پوچھیں|अपनी जानकारी के बारे में पूछें'),
+  privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+(tr(notice)+'|'+t(...policyText)).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+nextStep('contact','Ask about your data|اپنی معلومات کے بارے میں پوچھیں|अपनी जानकारी के बारे में पूछें'),
   policies:()=>title('Course policies|کورس کے اصول|कोर्स के नियम')+policies()+nextStep('contact','Ask about course policies|کورس کے اصول معلوم کریں|कोर्स के नियमों के बारे में पूछें'),
   missing:()=>title('Page not found|صفحہ نہیں ملا|पेज नहीं मिला')+recoveryLinks(['home','course','contact'])
  }

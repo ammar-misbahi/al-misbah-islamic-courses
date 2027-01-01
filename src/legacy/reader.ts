@@ -67,6 +67,7 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
   if(!reader)return
   reader.remove();reader=null
   for(const b of main.querySelectorAll('[data-topic][aria-expanded=true]')){
+   b.closest('.bleeding-card')?.removeAttribute('hidden')
    b.setAttribute('aria-expanded','false')
    b.removeAttribute('aria-controls')
   }
@@ -93,6 +94,8 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
   box.setAttribute('aria-busy','true')
   box.setAttribute('aria-labelledby','reading-title')
   card.after(box)
+  // The illustrated lesson already shows its photo inside the reader.
+  if(card.classList.contains('bleeding-card'))card.hidden=true
   for(const b of main.querySelectorAll('[data-topic="'+index+'"]')){
    b.setAttribute('aria-expanded','true')
    b.setAttribute('aria-controls',box.id)

@@ -83,14 +83,22 @@ footer .brand,footer a,footer button{color:inherit}
 .footer-brand{gap:16px}
 .footer-brand .row svg{width:20px;height:20px}
 .footer-main :is(a,button):hover{color:#ffe2a7}
-footer .quick-privacy{font-size:14px}
 footer a.row{font-size:14px}
 a.btn.float{border-radius:50%;background:#116647}
 main h2{letter-spacing:-.03em}
 html[dir=rtl] :is(.page-heading h1,.hero h1,.hero .tag,main h2),html[lang=hi] :is(.page-heading h1,.hero h1,.hero .tag,main h2){letter-spacing:0;line-height:1.45;font-family:inherit}
 html[dir=rtl] .hero h1,html[lang=hi] .hero h1{font-size:clamp(38px,4.55vw,72px)}
 :where(h1,h2,h3,p,small,b,summary){overflow-wrap:anywhere}
-@media(min-width:1161px){header nav a:after{position:absolute;content:"";bottom:-5px;left:0;right:0;background:currentColor;height:1px;transform:scaleX(0);transition:transform .2s}header nav a:hover:after,header nav a[aria-current=page]:after{transform:scaleX(1)}}
+@media(min-width:1161px){
+ header nav>a[aria-current=page]::after{
+  content:"";position:absolute;inset-inline:0;bottom:-6px;height:2px;border-radius:2px;
+  pointer-events:none;background:var(--accent);transform-origin:left center
+ }
+}
+@media(min-width:1161px) and (prefers-reduced-motion:no-preference){
+ header nav>a.nav-arrival::after{animation:nav-arrival .28s cubic-bezier(.2,.75,.25,1)}
+ @keyframes nav-arrival{from{transform:var(--line-from)}to{transform:translateX(0) scaleX(1)}}
+}
 @media(max-width:1160px){.mobile-links{display:contents}header nav.expanded{padding-block:12px;max-height:calc(100dvh - 85px);overflow-y:auto}.hero h1{font-size:5.6vw}.hero .tag{letter-spacing:1px}.hero .cta{gap:15px}.hero .cta .btn{padding:0 15px}}
 @media(max-width:740px){
  header .wrap{width:93%;min-height:68px}header .actions{gap:5px}header .brand{font-size:19px}header .brand svg{width:31px}
@@ -217,7 +225,6 @@ header .actions .chat-link{border:1px solid var(--line);background:var(--soft);c
 .lesson-views~#topics .tag,#faq .center{display:none}
 .lesson-views~#roadmap{padding-top:8px}
 #faq{padding-top:12px}
-.join-guide .request-invite{display:inline-flex;margin-block:20px 8px;height:auto;min-height:52px;white-space:normal;line-height:1.45;padding-block:12px;text-align:center}
 .schedule-choices{flex:1 0 46%;min-width:0}
 #zoom .row>div:first-child{flex:1}
 #zoom .session-options{margin:0}
@@ -239,6 +246,7 @@ body:has(.join-guide,.contact-list) .float{display:none}
  header .actions :is(.apply-link,.chat-link){display:none}
  header nav.expanded{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;padding:16px 5% 10px}
  header nav.expanded a{display:flex;align-items:center;min-height:46px;border-bottom:1px solid var(--line)}
+ header nav.expanded>a[aria-current=page]{border-bottom-color:var(--accent)}
  .menu-start{display:grid;grid-column:1/-1;align-items:center}
  .menu-start{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:10px}
  header nav.expanded .menu-start a{justify-content:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;text-align:center}
@@ -300,7 +308,7 @@ body:has(.join-guide,.contact-list) .float{display:none}
 .owner-edit{position:fixed;inset-inline-start:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;background:#0b4638;color:white;border:1px solid #d1e9d7;border-radius:24px;box-shadow:0 3px 10px #173f3533;font:600 15px system-ui;text-decoration:none}
 body:has(dialog[open],input:focus,textarea:focus) .owner-edit{display:none}
 @media(max-width:740px){
- header .brand,main .fee-contact,.grid .read,.footlinks a,footer .privacy,footer a.row,main #readPrivacy{min-height:44px;display:inline-flex;align-items:center}
+ header .brand,main .fee-contact,.grid .read,.footlinks a,footer a.row{min-height:44px;display:inline-flex;align-items:center}
  .footlinks a{min-width:44px}
  main .under{min-height:44px;display:inline-flex;align-items:center}
  main :is(input,select,textarea):not([type=radio],[type=checkbox]){font-size:16px}
