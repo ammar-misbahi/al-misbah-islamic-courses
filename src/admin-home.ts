@@ -21,6 +21,7 @@ export function phoneMenu(selected:string){
  <dialog class="admin-more" aria-labelledby="more-title">
   <form method="dialog"><h2 id="more-title">More</h2><button aria-label="Close">×</button></form>
   <button data-tab="Website editor">Website editor</button><a href="/admin/chat/">Chat</a>
+  <button data-tab="Backup">Student backup</button>
   <button data-tab="Storage">Storage</button><a href="/" target="_blank" rel="noopener">View site ↗</a>
   <button data-tab="logout">Sign out</button>
  </dialog>`;
@@ -57,4 +58,38 @@ export function dashboard(s:Summary,escape:(v:unknown)=>string){
   <div class="stats">${stats.map(([l,v])=>'<div class="card"><div class="stat-label">'+l+'</div><div class="stat-value">'+escape(v)+'</div></div>').join('')}</div>
   <button class="under" id="pendingChanges">Corrections</button>
  </section>`;
+}
+
+export const pageRoutes:Record<string,string>={Overview:'overview',Students:'students',Backup:'backup',Payments:'payments',Courses:'courses','Website editor':'website-editor',Storage:'storage'};
+export const routeForPage=(key:string)=>'/admin/'+pageRoutes[key]+'/';
+export const brand='<div class="brand"><img src="/al-misbah-logo.svg" alt="Al Misbah logo"><div>Al Misbah<small>ADMIN</small></div></div>';
+export function editorHint(show:boolean){
+ try{if(show)localStorage.setItem('admin-editor','1');else localStorage.removeItem('admin-editor')}catch{}
+}
+
+export function sidebar(selected:string){
+ const pages=Object.keys(pageRoutes).map(name=>'<button data-page="'+name+'"'+(name===selected?' class="active" aria-current="page"':'')+'>'+name+'</button>').join('');
+ return '<aside class="sidebar">'+brand+
+  '<button class="account-menu" data-tab="More" aria-label="Account menu" aria-haspopup="dialog">AM</button>'+
+  '<nav class="nav" aria-label="Administration">'+pages+
+  '<a class="nav-chat" href="/admin/chat/"'+(selected==='Chat'?' aria-current="page"':'')+'>Chat</a></nav>'+
+  '<div class="sidebar-actions"><a href="/" target="_blank" rel="noopener">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside>';
+}
+
+// The server clock defines the expiry. Do not rely on a tab change or a request
+// to clear private information from an idle, still-visible screen.
+export function sessionClock(lock:()=>void){
+ let timer:number|undefined;
+ function clear(){window.clearTimeout(timer);timer=undefined}
+ function sync(session:{expiresAt?:number;serverTime?:number}){
+  const {expiresAt,serverTime}=session;
+  if(typeof expiresAt!=='number'||typeof serverTime!=='number'){
+   // Bound older responses that predate session timing. Never extend a known deadline.
+   timer??=window.setTimeout(lock,60000);
+   return;
+  }
+  clear();
+  timer=window.setTimeout(lock,Math.max(0,expiresAt-serverTime));
+ }
+ return {sync,clear};
 }

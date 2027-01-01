@@ -221,8 +221,6 @@ body:has(.join-guide,.contact-list) .float{display:none}
 
 
 /* Authenticated owner shortcut. Keep it away from the student actions. */
-.owner-edit{position:fixed;inset-inline-start:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;background:#0b4638;color:white;border:1px solid #d1e9d7;border-radius:24px;box-shadow:0 3px 10px #173f3533;font:600 15px system-ui;text-decoration:none}
-body:has(dialog[open],input:focus,textarea:focus) .owner-edit{display:none}
 @media(max-width:740px){
  header .brand,main .fee-contact,.grid .read,.footlinks a,footer a.row{min-height:44px;display:inline-flex;align-items:center}
  .footlinks a{min-width:44px}

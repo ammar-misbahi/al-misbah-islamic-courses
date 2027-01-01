@@ -33,7 +33,7 @@ export async function account(req:Request,db:Db,clientId:string|undefined,discon
   if(!login)return guestAccount(clientId);
   // Bind only by the verified account at submission. Email and phone matches
   // must never grant access to an anonymous or another family's application.
-  const rows=await db.collection<Finance&{account:string}>('students').find({account:login.account},{
+  const rows=await db.collection<Finance&{account:string;archivedAt?:Date|null}>('students').find({account:login.account,archivedAt:null},{
    projection:{_id:0,student:1,studentCode:1,batch:1,status:1,fee:1,admissionFee:1,discount:1,city:1,education:1,language:1,mobile:1,guardian:1,age:1,email:1,createdAt:1,'receipts.amount':1,'receipts.voided':1}
   }).sort({createdAt:-1}).toArray();
   const applications=rows.map(row=>{const {receipts,...safe}=row;return {...safe,paid:received(row)}});

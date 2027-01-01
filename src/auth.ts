@@ -1,8 +1,12 @@
 import {betterAuth, type BetterAuthOptions, type BetterAuthPlugin} from 'better-auth';
 import {createAuthEndpoint, APIError} from 'better-auth/api';
-import {setSessionCookie} from 'better-auth/cookies';
+import {getSessionCookie,setSessionCookie} from 'better-auth/cookies';
 import {mongodbAdapter} from '@better-auth/mongo-adapter';
 import {MongoServerError,type Db,type MongoClient} from 'mongodb';
+
+const cookiePrefix='almisbah';
+// A hint for the public UI only. Authorization always uses getSession below the API gate.
+export const hasOwnerCookie=(request:Request)=>!!getSessionCookie(request,{cookiePrefix});
 
 // Only the server can call this endpoint. The public Worker exposes no /api/auth routes.
 // The existing owner password is verified against a Cloudflare Secret before invocation.
@@ -40,7 +44,7 @@ export function authOptions(owner:string,secret:string,baseURL:string){
   verification:{modelName:'auth_verification'},
   rateLimit:{enabled:false},
   advanced:{
-   cookiePrefix:'almisbah',
+   cookiePrefix,
    useSecureCookies:baseURL.startsWith('https:'),
    defaultCookieAttributes:{sameSite:'strict',httpOnly:true},
    ipAddress:{ipAddressHeaders:['cf-connecting-ip'],disableIpTracking:true},

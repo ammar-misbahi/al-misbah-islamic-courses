@@ -21,6 +21,15 @@ const publicFiles=[
 ];
 for(const file of publicFiles)await cp(file,'dist/'+file);
 for(const file of ['admin/studio.css','admin/mobile.css'])await appendFile('dist/admin/admin.css','\n'+await readFile(file,'utf8'));
+// The standalone inbox and receipt only need a small part of the page styles.
+async function sharedStyles(file,section){
+ const source=await readFile(file,'utf8');
+ const marker='/* shared-'+section+' */';
+ const start=source.indexOf(marker),end=source.indexOf('/* end-shared */',start);
+ if(start<0||end<start)throw Error('Missing shared styles in '+file+' for '+section);
+ return source.slice(start+marker.length,end);
+}
+await writeFile('dist/admin/sidebar.css',await sharedStyles('admin/mobile.css','sidebar'));
 // Serve the same PNG for clients that request the conventional /favicon.ico.
 const icon=await readFile('dist/al-misbah-favicon-dark.png');
 const size=icon.readUInt32BE(16);
@@ -35,15 +44,20 @@ ico.writeUInt32LE(icon.length,14);
 ico.writeUInt32LE(ico.length,18);
 await writeFile('dist/favicon.ico',Buffer.concat([ico,icon]));
 // Keep form styles separate in source without another blocking browser request.
+await appendFile('dist/application-success/success.css','\n'+await sharedStyles('classroom.css','owner-edit'));
 for(const stylesheet of ['admission.css','public-layout.css','course-design.css','classroom.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
-for(const route of ['overview','students','payments','courses','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
+for(const route of ['overview','students','backup','payments','courses','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/privacy.ts','src/legacy/pages.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
 // Only the policy page needs its translated text.
 const policy=runInNewContext(source[2]+';policyText');
 const policyJSON=JSON.stringify(policy).replace(/</g,'\\u003c');
 const browser=[...source];
 browser[2]="const policyText=JSON.parse(document.getElementById('privacy-copy')?.textContent||'null')";
-await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
+// Only the admission route needs registration fields and form event handlers.
+for(const admission of [false,true]){
+ await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:admission?'dist/site-admission.js':'dist/site.js',
+  target:'es2022',charset:'utf8',minify:true,legalComments:'none',treeShaking:true,define:{HAS_ADMISSION:String(admission)}});
+}
 await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts','src/legacy/reader.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
@@ -88,7 +102,7 @@ for(const [slug,title] of Object.entries(pages)){
  let markup='';
  const app={dataset:{},set innerHTML(value){markup=value;throw stop}};
  const document={documentElement:{},querySelectorAll:()=>[],querySelector(selector){if(selector==='#app')return app;throw Error(selector)}};
- try{runInNewContext(compiled.code,{englishProfile,document,URLSearchParams,location:{pathname,search:''},localStorage:{lang:'en',theme:'light'}},{timeout:3000})}
+ try{runInNewContext(compiled.code,{HAS_ADMISSION:true,englishProfile,document,URLSearchParams,location:{pathname,search:''},localStorage:{lang:'en',theme:'light'}},{timeout:3000})}
  catch(error){if(error!==stop)throw error}
  if(!markup.includes('<main')||!markup.includes('<h1'))throw Error('Incomplete route '+pathname);
  let html=base.replace('<div id="app"></div>',()=>'<div id="app" data-prerendered="1">'+markup+'</div>');
@@ -110,6 +124,7 @@ for(const [slug,title] of Object.entries(pages)){
     .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g,'$1'+alt);
   }
  }
+ if(markup.includes('id="apply"'))html=html.replace('/site.js?', '/site-admission.js?');
  if(slug==='privacy')html=html.replace('</head>',()=>'<script type="application/json" id="privacy-copy">'+policyJSON+'</script></head>');
  if(slug==='404')await writeFile('dist/404.html',html.replace('index,follow','noindex,follow'));
  else{
@@ -128,8 +143,8 @@ for(const route of ['chat','admin/chat']){
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="${route==='chat'?'strict-origin-when-cross-origin':'no-referrer'}">
 <title>Private chat | Al Misbah</title><link rel="icon" href="/al-misbah-favicon-dark.png">
-<link rel="stylesheet" href="/chat.css"><script type="module" src="/chat-ui.js"></script></head>
-<body><main id="chat"><p role="status">Opening Al Misbah…</p></main></body></html>`);
+<link rel="stylesheet" href="/chat.css?v=2">${route==='admin/chat'?'<link rel="stylesheet" href="/admin/sidebar.css?v=1">':''}<script type="module" src="/chat-ui.js?v=4"></script></head>
+<body${route==='admin/chat'?' class="admin-chat"':''}><main id="chat"><p role="status">Opening Al Misbah…</p></main></body></html>`);
 }
 await appendFile('dist/_headers',`/chat/*
   X-Robots-Tag: noindex, nofollow

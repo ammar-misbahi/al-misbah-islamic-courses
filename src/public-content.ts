@@ -154,6 +154,7 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
 function updateContact(contact:string){
  const number=contact?.replace(/^\+/,'')||'916307133237';
  document.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me/"]').forEach(a=>{
+  if(a.id==='paymentWhatsApp')return;
   let href=originalLinks.get(a);if(!href){if(!a.href.includes('wa.me/916307133237'))return;href=a.getAttribute('href')||a.href;originalLinks.set(a,href)}
   const next=href.replace('wa.me/916307133237','wa.me/'+number);if(a.getAttribute('href')!==next)a.setAttribute('href',next);
  });

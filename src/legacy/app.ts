@@ -154,7 +154,7 @@ ${sessionCards('fees')}
 }
 delete root.dataset.prerendered
 document.querySelectorAll('details').forEach((d,i)=>{if(i<opened.length)d.open=opened[i]});document.querySelector('#lang').onchange=e=>{lang=e.target.value;if(requestedLang){const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u)}render();document.querySelector('#lang').focus({preventScroll:true})}
-if(document.querySelector('#apply'))bindApplication()
+if(HAS_ADMISSION&&document.querySelector('#apply'))bindApplication()
 bindPageLinks()
 const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
 navIndicator(nav)
@@ -197,38 +197,52 @@ if(dome)dome.onclick=()=>{
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 const main=document.querySelector('main')
 if(main.querySelector('#topics,#about-me,[data-disclose]')){
- // The cards are visible while the reader chunk downloads. Keep the latest
- // activation, unless the student navigates away before it is ready.
- let pending
+ // Load on intent. Keep the last tap while downloading on slow networks.
+ let pending,loading,retry
  function clearPending(){
   pending?.removeAttribute('aria-busy')
   pending=null
  }
  function queueLesson(event){
+  const button=event.target.closest('[data-topic],[data-disclose]')
   clearPending()
-  pending=event.target.closest('button[data-topic]')
-  pending?.setAttribute('aria-busy','true')
+  if(!button)return
+  event.preventDefault()
+  pending=button
+  pending.setAttribute('aria-busy','true')
+  init()
  }
+ function onHash(){clearPending();init()}
+ function intent(e){if(e.target.closest('[data-topic],[data-disclose]'))init()}
  const signal=menuListeners.signal
  main.addEventListener('click',queueLesson,{signal})
- window.addEventListener('hashchange',clearPending,{signal})
- const init=()=>import('/reader.js?v=4').then(({attach})=>{
-  if(!main.isConnected||signal.aborted)return
-  main.removeEventListener('click',queueLesson)
-  window.removeEventListener('hashchange',clearPending)
-  attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup,signal})
-  const target=pending
-  clearPending()
-  target?.click()
- }).catch(()=>{
-  clearPending()
-  if(!main.isConnected)return
-  const btn=document.createElement('button')
-  btn.className='btn';btn.textContent=t('Retry','دوبارہ کوشش کریں','फिर कोशिश करें')
-  btn.onclick=()=>{btn.remove();init()}
-  main.prepend(btn)
- })
- init()
+ main.addEventListener('pointerover',intent,{signal})
+ window.addEventListener('hashchange',onHash,{signal})
+ function init(){
+  if(loading||signal.aborted)return
+  loading=true
+  const url='/reader.js?v=5'+(retry?'&retry='+Date.now():'')
+  import(url).then(({attach})=>{
+   if(!main.isConnected||signal.aborted)return
+   attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup,signal})
+   main.removeEventListener('click',queueLesson)
+   main.removeEventListener('pointerover',intent)
+   window.removeEventListener('hashchange',onHash)
+   retry?.remove()
+   const target=pending
+   clearPending()
+   target?.click()
+  }).catch(()=>{
+   loading=false
+   clearPending()
+   if(!main.isConnected||signal.aborted||retry)return
+   retry=document.createElement('button')
+   retry.className='btn';retry.textContent=t('Retry','دوبارہ کوشش کریں','फिर कोशिश करें')
+   retry.onclick=init
+   main.prepend(retry)
+  })
+ }
+ if(location.hash||main.querySelector('#about-me')||location.search.includes('editorPreview'))init()
 }
 const theme=document.querySelector('#theme')
 function syncTheme(){

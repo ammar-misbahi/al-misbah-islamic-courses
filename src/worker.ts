@@ -3,15 +3,15 @@ import {upgrade,disconnect} from './chat-server';
 export {CourseChat} from './chat-server';
 import {available,slots,preferences,schedule,sessionTime,type Course} from './course';
 import type {ClientSession} from 'mongodb';
-import {createOwnerAuth,ensureAuthIndexes} from './auth';
+import {createOwnerAuth,ensureAuthIndexes,hasOwnerCookie} from './auth';
 import {MongoClient, MongoServerError, type Db, type Collection} from 'mongodb';
 import {neon} from '@neondatabase/serverless';
 import {readPublicSettings,readSiteSettings,writeSiteSettings} from './site-settings';
 import {listingLimits} from './catalog';
 import {courseImage,deleteListing,listCourses,saveListing} from './catalog-store';
-import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,admissionFee,legacyFee,feeAt,scheduleQuote,due,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
+import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,admissionFee,legacyFee,feeAt,scheduleQuote,due,received,regularPrice,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
 interface Env {CHAT:DurableObjectNamespace;GOOGLE_CLIENT_ID?:string;ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
-type Student=Finance&{account?:string;guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
+type Student=Finance&{archivedAt?:Date|null;purgeAt?:Date;account?:string;guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;quotedRegularFee?:number;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
 type SettingDoc={_id:string;value:SiteSettings};
 type Issue={name:string;message:string};
 const cleanUri=(v:string|undefined)=>{let s=(v||'').trim().replace(/^(?:psql\s+|(?:MONGODB_URI|DATABASE_URL)\s*=\s*)/i,'').trim();if((s.startsWith("'")&&s.endsWith("'"))||(s.startsWith('"')&&s.endsWith('"')))s=s.slice(1,-1);return s.trim()};
@@ -43,7 +43,7 @@ const students=(db:Db):Collection<Student>=>db.collection<Student>('students');
 const settings=(db:Db)=>db.collection<SettingDoc>('settings');
 const pg=(env:Env)=>neon(env.DATABASE_URL!);
 async function ensurePhotos(env:Env){const sql=pg(env);await sql`CREATE TABLE IF NOT EXISTS student_photos (student_id uuid PRIMARY KEY, mime text NOT NULL CHECK (mime='image/jpeg'), bytes bytea NOT NULL, size_bytes integer NOT NULL CHECK(size_bytes<=120000), created_at timestamptz NOT NULL DEFAULT now())`;await sql`CREATE TABLE IF NOT EXISTS public_site_image (id text PRIMARY KEY, bytes bytea NOT NULL, size_bytes integer NOT NULL CHECK(size_bytes<=120000))`;return sql}
-async function setup(db:Db,env:Env){await ensurePhotos(env);await getSettings(db,env);await students(db).createIndex({createdAt:-1});await students(db).createIndex({status:1,createdAt:-1});await db.collection('limits').createIndex({expiresAt:1},{expireAfterSeconds:0});}
+async function setup(db:Db,env:Env){await ensureUploadColumns(await ensurePhotos(env));await getSettings(db,env);await students(db).createIndex({createdAt:-1});await students(db).createIndex({purgeAt:1,_id:1},{partialFilterExpression:{purgeAt:{$exists:true}}});await students(db).createIndex({status:1,createdAt:-1});await db.collection('limits').createIndex({expiresAt:1},{expireAfterSeconds:0});}
 const bytes=(s:string)=>new TextEncoder().encode(s);
 const b64=(a:Uint8Array)=>btoa(String.fromCharCode(...a)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 async function sign(value:string,secret:string){const key=await crypto.subtle.importKey('raw',bytes(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return b64(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes(value))))}
@@ -89,7 +89,7 @@ async function availability(site:SiteSettings,db?:Db,session?:ClientSession,excl
  const course={...site.course};
  for(const slot of slots){
   const limit=Number(slot==='Night'?course.nightLimit:course.morningLimit);
-  if(limit&&db&&await students(db).countDocuments({...(excludeId?{_id:{$ne:excludeId}}:{}),status:'approved',batch:{$in:[slot,'Both','Either']}},{session})>=limit)course[slot]='full';
+  if(limit&&db&&await students(db).countDocuments({archivedAt:null,...(excludeId?{_id:{$ne:excludeId}}:{}),status:'approved',batch:{$in:[slot,'Both','Either']}},{session})>=limit)course[slot]='full';
  }
  return {...site,course,admissionOpen:site.admissionOpen&&available(course,'Either')};
 }
@@ -110,13 +110,15 @@ async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,stude
   if(batch==='Either'||!available(site.course,batch))throw new ApiError(409,'Choose an available session before confirming the seat.');
   // Siblings can share a guardian's number. Check name plus contact under the seat lock.
   const name=student.student.trim().split(/\s+/).map(part=>part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+');
-  const match=await students(db).findOne({_id:{$ne:student._id},status:'approved',student:new RegExp('^'+name+'$','i'),
+  const match=await students(db).findOne({_id:{$ne:student._id},archivedAt:null,status:'approved',student:new RegExp('^'+name+'$','i'),
    $or:[{mobile:student.mobile},...(student.account?[{account:student.account}]:[])]},{session,projection:{_id:1}});
   if(match)throw new ApiError(409,'This student already has a confirmed seat. Change their existing batch instead.');
   return write(session);
  });
 }
-const unpaid={status:'approved' as const, $expr:{$gt:[{$subtract:[{$ifNull:['$fee',0]},{$ifNull:['$discount',0]}]},{$sum:{$map:{input:{$ifNull:['$receipts',[]]},as:'r',in:{$cond:['$$r.voided',0,'$$r.amount']}}}}]}};
+// An approved seat stays reserved during re-verification, but an invitation must wait.
+const pendingLinks={archivedAt:null,status:'approved' as const,linkSentAt:null,$or:[{age:{$ne:'Under 18'}},{guardianConfirmed:true}]};
+const unpaid={archivedAt:null,status:'approved' as const, $expr:{$gt:[{$subtract:[{$ifNull:['$fee',0]},{$ifNull:['$discount',0]}]},{$sum:{$map:{input:{$ifNull:['$receipts',[]]},as:'r',in:{$cond:['$$r.voided',0,'$$r.amount']}}}}]}};
 async function register(req:Request,db:Db,env:Env){
  await throttle(db,req,env,'registration',12,3600000);
  const site=await getSettings(db,env);
@@ -140,9 +142,12 @@ async function register(req:Request,db:Db,env:Env){
  async function replay(){
   const existing=await students(db).findOne({_id:id});
   if(!existing)return null;
+  if(existing.archivedAt)throw new ApiError(409,'This application is no longer active. Contact the teacher.');
   if(!operation||existing.account!==identity?.account||existing.requestFingerprint!==requestFingerprint)throw new ApiError(409,'Application already recorded. Contact the teacher before trying again.');
   const fee=Number(f.get('quotedFee'));
-  return json({id,studentCode:existing.studentCode,status:existing.status,batch,fee,admissionFee:existing.admissionFee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,fee,site.course)},201);
+  // Earlier applications do not have a price snapshot. Never infer a discount from today's prices.
+  const regularFee=existing.quotedRegularFee??fee;
+  return json({id,studentCode:existing.studentCode,status:existing.status,batch,fee,admissionFee:existing.admissionFee,regularFee,savings:Math.max(0,regularFee-fee)},201);
  }
  if(operation){const previous=await replay();if(previous)return previous}
  if(!site.admissionOpen||!available((await availability(site,db)).course,batch))throw new ApiError(409,'This session is unavailable. Please check another session or contact the teacher.');
@@ -150,18 +155,62 @@ async function register(req:Request,db:Db,env:Env){
  if(quotedSchedule!==null&&quotedSchedule!==scheduleQuote(site))throw new ApiError(409,'The schedule has changed. Check the revised details before applying.');
  const now=new Date(),currentFee=feeAt(site,now,batch);const quotedFee=f.get('quotedFee');if((typeof quotedFee!=='string'||!/^\d{1,7}$/.test(quotedFee)||Number(quotedFee)!==currentFee))throw new ApiError(409,'The total fee has changed. Review the updated fee and submit again.');const doc:Student={_id:id,...(identity?{account:identity.account}:{}),requestFingerprint,student:textField(f,'student'),age,guardian:age==='Under 18'?textField(f,'guardian'):'',mobile,city:textField(f,'city'),education:textField(f,'education'),language,batch,email,consent,guardianConsent,privacyVersion:'2026-12-29-v2',fee:currentFee,admissionFee:admissionFee(site.course),discount:0,receipts:[],status:'pending',createdAt:now,updatedAt:now};
  doc.studentCode=studentCode(doc.student,id);
- const confirmation={id,studentCode:doc.studentCode,status:'pending',batch,fee:doc.fee!,admissionFee:doc.admissionFee,regularFee:regularPrice(batch,site.course),savings:savingsFor(batch,doc.fee!,site.course)};
+ doc.quotedRegularFee=regularPrice(batch,site.course);
+ const confirmation={id,studentCode:doc.studentCode,status:'pending',batch,fee:doc.fee!,admissionFee:doc.admissionFee,regularFee:doc.quotedRegularFee,savings:Math.max(0,doc.quotedRegularFee-currentFee)};
  let sql:ReturnType<typeof pg>;try{sql=await ensurePhotos(env)}catch(e){console.error('Neon photo storage initialization failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Photo storage is temporarily unavailable. Please retry.')}
- const result=await sql`INSERT INTO student_photos(student_id,mime,bytes,size_bytes) SELECT ${id}::uuid,'image/jpeg',decode(${photoBytes(a)},'hex'),${a.length} WHERE (SELECT COALESCE(sum(size_bytes),0) FROM student_photos)+${a.length} <= ${MAX_STORAGE} ON CONFLICT(student_id) DO NOTHING RETURNING student_id`;
+ // The photo itself is the durable pending record. A retry can resume only the
+ // same operation and payload. A new revision protects it from a stale cleanup.
+ await ensureUploadColumns(sql);
+ const uploadKey=await sign(JSON.stringify([id,identity?.account||'',requestFingerprint]),env.SESSION_SECRET!);
+ const result=await sql`INSERT INTO student_photos(student_id,mime,bytes,size_bytes,upload_key,pending_since)
+  SELECT ${id}::uuid,'image/jpeg',decode(${photoBytes(a)},'hex'),${a.length},${uploadKey},now()
+  WHERE EXISTS (SELECT 1 FROM student_photos WHERE student_id=${id}::uuid)
+     OR (SELECT COALESCE(sum(size_bytes),0) FROM student_photos)+${a.length} <= ${MAX_STORAGE}
+  ON CONFLICT(student_id) DO UPDATE SET pending_since=now(),upload_key=EXCLUDED.upload_key
+  WHERE (student_photos.upload_key=EXCLUDED.upload_key AND student_photos.pending_since IS NOT NULL)
+     OR (student_photos.upload_key IS NULL AND student_photos.bytes=EXCLUDED.bytes)
+  RETURNING student_id`;
  if(result.length!==1){
   const previous=await replay();if(previous)return previous;
-  const [inFlight]=await sql`SELECT 1 FROM student_photos WHERE student_id=${id}::uuid`;
-  if(inFlight)throw new ApiError(409,'Application is being processed. Wait a moment before retrying.');
+  const [conflict]=await sql`SELECT 1 FROM student_photos WHERE student_id=${id}::uuid`;
+  if(conflict)throw new ApiError(409,'This submission has changed. Contact the teacher before applying again.');
   throw new ApiError(507,'Photo storage is full. Contact Al Misbah.');
  }
- try{await students(db).insertOne(doc)}catch(e){try{const existing=await students(db).findOne({_id:id});if(existing)return json(confirmation,201);await sql`DELETE FROM student_photos WHERE student_id=${id}::uuid`}catch{}throw e}
+ try{
+  await students(db).insertOne(doc);
+ }catch(error){
+  // This can be an acknowledged duplicate, a lost response or an outage.
+  // Never delete a concurrent submission's photo on an ambiguous write.
+  const previous=await replay();if(previous)return previous;
+  throw error;
+ }
  console.info('Admission saved successfully');return json(confirmation,201);
 }
+
+async function ensureUploadColumns(sql:ReturnType<typeof pg>){
+ await sql`ALTER TABLE student_photos ADD COLUMN IF NOT EXISTS upload_key text,
+  ADD COLUMN IF NOT EXISTS pending_since timestamptz`;
+}
+
+// Also run when the owner visits Storage. Keep the recovery window much
+// longer than one request. Never expire completed applications by age.
+async function reconcileUploads(db:Db,env:Env){
+ const sql=await ensurePhotos(env);
+ await ensureUploadColumns(sql);
+ const stale=await sql`SELECT student_id::text AS id,xmin::text AS revision
+  FROM student_photos WHERE pending_since < now()-interval '24 hours'
+  ORDER BY pending_since LIMIT 50`;
+ if(!stale.length)return;
+ const found=await students(db).find({_id:{$in:stale.map(row=>String(row.id))}},{projection:{_id:1}}).toArray();
+ const active=new Set(found.map(row=>row._id));
+ const decisions=JSON.stringify(stale.map(row=>({id:row.id,revision:row.revision,keep:active.has(String(row.id))})));
+ await sql`WITH jobs AS (SELECT * FROM jsonb_to_recordset(${decisions}::jsonb) AS j(id uuid,revision text,keep boolean)),
+  completed AS (UPDATE student_photos p SET pending_since=NULL FROM jobs
+   WHERE jobs.keep AND p.student_id=jobs.id AND p.xmin::text=jobs.revision)
+  DELETE FROM student_photos p USING jobs
+  WHERE NOT jobs.keep AND p.student_id=jobs.id AND p.xmin::text=jobs.revision`;
+}
+
 // Persist only the photo key and version. A delayed retry must never remove
 // a replacement photo or a photo belonging to an application still on file.
 type PhotoCleanup={_id:string;revision:string;queuedAt:Date};
@@ -172,11 +221,134 @@ async function finishCleanup(db:Db,env:Env,job:PhotoCleanup){
  await db.collection<PhotoCleanup>('photo_cleanup').deleteOne({_id:job._id,revision:job.revision});
 }
 async function retryCleanup(db:Db,env:Env){
- const jobs=await db.collection<PhotoCleanup>('photo_cleanup').find({queuedAt:{$lt:new Date(Date.now()-60000)}}).limit(10).toArray();
+ const jobs=await db.collection<PhotoCleanup>('photo_cleanup').find({queuedAt:{$lt:new Date(Date.now()-60000)}}).sort({queuedAt:1}).limit(10).toArray();
  for(const job of jobs){
-  if(await students(db).findOne({_id:job._id},{projection:{_id:1}}))continue;
+  if(await students(db).findOne({_id:job._id},{projection:{_id:1}})){
+   // A failed or cancelled deletion must not monopolize the first queue page.
+   await db.collection<PhotoCleanup>('photo_cleanup').updateOne({_id:job._id,revision:job.revision},{$set:{queuedAt:new Date()}});
+   continue;
+  }
   await finishCleanup(db,env,job);
  }
+}
+
+// Deleted applications stay in one atomic, restorable state. No TTL index:
+// the expiry worker must preserve the ledger and queue the separate photo first.
+function backupDeadline(at:Date){
+ const ist=330*60000;
+ const local=new Date(at.getTime()+ist);
+ const day=local.getUTCDate();
+ local.setUTCMonth(local.getUTCMonth()+3,1);
+ const lastDay=new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth()+1,0)).getUTCDate();
+ local.setUTCDate(Math.min(day,lastDay));
+ return new Date(local.getTime()-ist);
+}
+async function backupRequest(req:Request){
+ const body=await req.json().catch(()=>null) as {ifMatch?:unknown;pending?:unknown}|null;
+ if(!body||typeof body.ifMatch!=='string'||!Number.isFinite(Date.parse(body.ifMatch)))throw new ApiError(400,'Reload the record and try again.');
+ if(body.pending!==undefined&&typeof body.pending!=='boolean')throw new ApiError(400,'Invalid restore option.');
+ return {version:new Date(body.ifMatch),pending:body.pending===true};
+}
+async function archiveApplication(db:Db,id:string,req:Request){
+ const {version}=await backupRequest(req);
+ const now=new Date(),purgeAt=backupDeadline(now);
+ const result=await students(db).updateOne({_id:id,archivedAt:null,updatedAt:version},
+  {$set:{archivedAt:now,purgeAt,updatedAt:now}});
+ if(!result.matchedCount)throw new ApiError(409,'This application changed or was already moved. Refresh the list.');
+ return json({ok:true,purgeAt});
+}
+async function listBackups(db:Db,url:URL){
+ const q=(url.searchParams.get('q')||'').trim().slice(0,80);
+ const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||1)));
+ const filter:Record<string,unknown>={archivedAt:{$ne:null},purgeAt:{$gt:new Date()}};
+ if(q){
+  const search=q.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&');
+  filter.$or=['student','mobile','studentCode','_id'].map(k=>({[k]:{$regex:search,$options:'i'}}));
+  const suffix=q.match(/-([a-f0-9]{10})$/i);
+  if(suffix)(filter.$or as unknown[]).push({_id:{$regex:suffix[1]+'$',$options:'i'}});
+ }
+ const s=students(db);
+ const [total,items]=await Promise.all([s.countDocuments(filter),s.find(filter,{
+  projection:{student:1,studentCode:1,batch:1,status:1,archivedAt:1,purgeAt:1,updatedAt:1}
+ }).sort({purgeAt:1,_id:1}).skip((page-1)*25).limit(25).toArray()]);
+ return json({page,total,serverTime:Date.now(),items:items.map(x=>({...x,studentCode:x.studentCode||studentCode(x.student,x._id)}))});
+}
+async function restoreApplication(client:MongoClient,db:Db,env:Env,id:string,req:Request){
+ const {version,pending}=await backupRequest(req);
+ const s=students(db);
+ const match={_id:id,archivedAt:{$ne:null},updatedAt:version};
+ const archived=await s.findOne({...match,purgeAt:{$gt:new Date()}});
+ if(!archived)throw new ApiError(409,'This backup expired or changed. Refresh Backup.');
+ const approved=archived.status==='approved';
+ const status=approved&&pending?'pending':archived.status;
+ const write=async(session?:ClientSession)=>{
+  const now=new Date();
+  const updated=await s.updateOne({...match,purgeAt:{$gt:now}},{
+   $unset:{archivedAt:'',purgeAt:''},
+   $set:{updatedAt:now,status,linkSentAt:null},
+   $push:{changes:{at:now,note:'Restored from Backup · '+status}}
+  },{session});
+  if(!updated.matchedCount)throw new ApiError(409,'This backup expired or changed. Refresh Backup.');
+ };
+ if(approved&&!pending){
+  const review=(error:string)=>json({error,reviewRequired:true},409);
+  if(!slots.some(slot=>slot===archived.batch)||archived.age==='Under 18'&&!archived.guardianConfirmed)
+   return review('Review the session and guardian confirmation before approving this student again.');
+  try{await assignSeat(client,db,env,archived.batch,archived,write)}
+  catch(error){
+   if(error instanceof ApiError&&error.status===409&&await s.findOne({...match,purgeAt:{$gt:new Date()}},{projection:{_id:1}}))
+    return review(error.message);
+   throw error;
+  }
+ }else await write();
+ return json({ok:true,status});
+}
+
+// Keep only the student's name and financial figures. In particular, a
+// reference or a void reason can contain contact details, so omit free text.
+function retainedPayment(row:Student){
+ if(!row.receipts?.length&&!row.paymentFinalizedAt)return null;
+ return {
+  retained:true,student:row.student,fee:row.fee??0,admissionFee:row.admissionFee??0,
+  discount:row.discount??0,paymentFinalizedAt:row.paymentFinalizedAt??null,
+  receipts:(row.receipts||[]).map(r=>({date:r.date,amount:r.amount,voided:r.voided===true}))
+ };
+}
+async function purgeExpiredBackups(client:MongoClient,db:Db,env:Env){
+ const cutoff=new Date(),s=students(db);
+ const expired={archivedAt:{$ne:null},purgeAt:{$lte:cutoff}};
+ const batch=await s.find(expired,{projection:{_id:1}}).sort({purgeAt:1,_id:1}).limit(50).toArray();
+ if(!batch.length)return;
+ const ids=batch.map(x=>x._id);
+ const sql=pg(env);
+ const photos=await sql`SELECT student_id::text AS id,xmin::text AS revision FROM student_photos
+  WHERE student_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
+ const versions=new Map(photos.map(row=>[String(row.id),String(row.revision)]));
+ const queue=db.collection<PhotoCleanup>('photo_cleanup');
+ const jobs=await client.withSession(session=>session.withTransaction(async()=>{
+  // Re-read inside the transaction. A concurrent restore or another cron
+  // invocation must never duplicate a payment or remove a restored profile.
+  const rows=await s.find({...expired,_id:{$in:ids}},{session,projection:{
+   student:1,receipts:1,fee:1,discount:1,admissionFee:1,paymentFinalizedAt:1
+  }}).toArray();
+  if(!rows.length)return [];
+  const history=rows.map(retainedPayment).filter(row=>row!==null);
+  if(history.length)await db.collection('payment_history').insertMany(history,{session});
+  const tasks=rows.flatMap(row=>{
+   const revision=versions.get(row._id);
+   return revision?[{_id:row._id,revision,queuedAt:cutoff}]:[];
+  });
+  if(tasks.length)await queue.bulkWrite(tasks.map(job=>({replaceOne:{filter:{_id:job._id},replacement:job,upsert:true}})),{session});
+  const result=await s.deleteMany({...expired,_id:{$in:rows.map(row=>row._id)}},{session});
+  if(result.deletedCount!==rows.length)throw Error('Backup batch changed');
+  return tasks;
+ }));
+ if(!jobs.length)return;
+ // A failed PostgreSQL call leaves a durable, version-checked retry job.
+ const pending=JSON.stringify(jobs.map(job=>({id:job._id,revision:job.revision})));
+ await sql`DELETE FROM student_photos p USING jsonb_to_recordset(${pending}::jsonb) AS j(id uuid,revision text)
+  WHERE p.student_id=j.id AND p.xmin::text=j.revision`;
+ await queue.deleteMany({$or:jobs.map(({_id,revision})=>({_id,revision}))});
 }
 
 async function listingImage(env:Env,id:string,owner=false){
@@ -245,9 +417,10 @@ async function api(req:Request,env:Env){
   if(method!=='GET'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket'||url.searchParams.get('EIO')!=='4'||url.searchParams.get('transport')!=='websocket')throw new ApiError(400,'WebSocket transport required.');
   if(!req.headers.has('Cookie'))throw new ApiError(401,'Sign in to chat.');
  }
- if(path==='/api/health'&&method==='GET')return json({ready,issues,googleLoginConfigured:!!googleId,auth:'better-auth',authIndexRevision:2,dashboardVersion:23,pricingRevision:2,successRevision:2,feeCardRevision:3,roadmapRevision:1,paymentRevision:2,responsiveRevision:1,dialogRevision:1,storageRevision:2,settingsStorageRevision:1,chartRevision:2,settingsSyncRevision:1,passwordRevision:1,adminRoutesRevision:1,seoRevision:1});
+ if(path==='/api/health'&&method==='GET')return json({ready,issues,googleLoginConfigured:!!googleId,auth:'better-auth',authIndexRevision:2,dashboardVersion:24,pricingRevision:2,successRevision:2,feeCardRevision:3,roadmapRevision:1,paymentRevision:2,responsiveRevision:1,dialogRevision:1,storageRevision:2,settingsStorageRevision:1,chartRevision:2,settingsSyncRevision:1,passwordRevision:1,adminRoutesRevision:1,seoRevision:1});
  if(path.startsWith('/api/auth/'))throw new ApiError(404,'Not found');
- if(path.startsWith('/api/admin/')&&path!=='/api/admin/login'&&!req.headers.get('Cookie'))throw new ApiError(401,'Please sign in');
+ const ownerRequest=(path.startsWith('/api/admin/')&&path!=='/api/admin/login')||(socket&&url.searchParams.get('role')==='admin');
+ if(ownerRequest&&!hasOwnerCookie(req))throw new ApiError(401,'Please sign in');
  if(!ready){if(path==='/api/settings'&&method==='GET')return json({ready:false,...defaults});console.warn('Setup incomplete',issues.map(i=>i.name));throw new ApiError(503,'Registration or login setup is incomplete. Check Cloudflare Secrets.')}
  if(path.startsWith('/api/course-images/')&&method==='GET')return listingImage(env,path.slice('/api/course-images/'.length));
  if(path==='/api/settings'&&method==='GET'){
@@ -262,7 +435,9 @@ async function api(req:Request,env:Env){
   if(slug){
    site.copy=Object.fromEntries(Object.entries(site.copy||{}).filter(([key])=>!key.startsWith('page.')||key.split('.')[2]===slug));
   }
-  return json({...site,activeCourse:live.course,accepting:live.admissionOpen,ready:true,country:typeof req.cf?.country==='string'?req.cf.country:'IN'});
+  const response=json({...site,activeCourse:live.course,accepting:live.admissionOpen,ready:true,country:typeof req.cf?.country==='string'?req.cf.country:'IN'});
+  if(hasOwnerCookie(req))response.headers.set('X-Editor-Session','1');
+  return response;
  }
  env={...env,SESSION_SECRET:await resilientSession(env)};
  let client:MongoClient;
@@ -305,7 +480,9 @@ async function api(req:Request,env:Env){
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
   if(path==='/api/admin/courses')return await manageCourses(req,env,url);
-  if((path==='/api/admin/chat'||path==='/api/admin/editor-access')&&method==='GET')return json({ok:true});
+  if((path==='/api/admin/chat'||path==='/api/admin/editor-access')&&method==='GET'){
+   return json({ok:true,expiresAt:new Date(session.session.expiresAt).getTime(),serverTime:Date.now()});
+  }
   if(socket)return await upgrade(env.CHAT,{admin:true,session:await digest(session.session.id),id:'owner',email:'',name:'Teacher',expires:new Date(session.session.expiresAt).getTime()});
   if(path==='/api/admin/logout'&&method==='POST'){
    const response=await ownerAuth.api.signOut({headers:req.headers,asResponse:true});
@@ -315,7 +492,7 @@ async function api(req:Request,env:Env){
    try{await setup(db,env);console.info('Admin database setup completed');return json({ok:true})}catch(e){console.error('Database initialization failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Database initialization failed. Verify Neon DATABASE_URL and MongoDB read/write permissions.')}
   }
   if(path==='/api/admin/storage'&&method==='GET'){
-   try{await retryCleanup(db,env)}catch{console.warn('Photo cleanup pending. Retry on storage refresh.')}
+   try{await retryCleanup(db,env);await reconcileUploads(db,env)}catch{console.warn('Photo cleanup pending. Retry on storage refresh.')}
    const numeric=(value:unknown)=>{if(value===null||value===undefined)return null;const n=Number(value);return Number.isFinite(n)&&n>=0?n:null};
    const mongoStats=async():Promise<MongoStorageMetrics>=>{const stats=await db.command({dbStats:1,scale:1});const dataBytes=numeric(stats.dataSize),indexBytes=numeric(stats.indexSize);if(dataBytes===null||indexBytes===null)throw Error('Storage metrics unavailable');return {dataBytes,indexBytes,allocatedBytes:numeric(stats.storageSize),collections:numeric(stats.collections),documents:numeric(stats.objects)}};
    const sql=pg(env);
@@ -334,12 +511,12 @@ async function api(req:Request,env:Env){
    return json(result);
   }
   if(path==='/api/admin/summary'&&method==='GET'){
-   const s=students(db);const counts=await Promise.all([s.countDocuments(),...statuses.map(status=>s.countDocuments({status})),s.countDocuments({createdAt:{$gte:new Date(Math.floor((Date.now()+19800000)/86400000)*86400000-19800000)}})]);
+   const s=students(db);const counts=await Promise.all([s.countDocuments({archivedAt:null}),...statuses.map(status=>s.countDocuments({archivedAt:null,status})),s.countDocuments({archivedAt:null,createdAt:{$gte:new Date(Math.floor((Date.now()+19800000)/86400000)*86400000-19800000)}})]);
    const sql=await ensurePhotos(env);const [storage]=await sql`SELECT COALESCE(sum(size_bytes),0)::bigint AS photo_bytes,count(*)::int AS photos FROM student_photos`;
    const batches=s.aggregate<{_id:string;total:number}>([
-    {$match:{status:'approved'}},{$group:{_id:'$batch',total:{$sum:1}}}
+    {$match:{archivedAt:null,status:'approved'}},{$group:{_id:'$batch',total:{$sum:1}}}
    ]).toArray();
-   const [groups,linkPending,dueCount,cleanupPending,site]=await Promise.all([batches,s.countDocuments({status:'approved',linkSentAt:null}),s.countDocuments(unpaid),db.collection('photo_cleanup').countDocuments(),getSettings(db,env)]);
+   const [groups,linkPending,dueCount,cleanupPending,site]=await Promise.all([batches,s.countDocuments(pendingLinks),s.countDocuments(unpaid),db.collection('photo_cleanup').countDocuments(),getSettings(db,env)]);
    const count=(label:string)=>groups.find(g=>g._id===label)?.total||0;
    const classes=slots.map(slot=>({time:sessionTime(site.course,slot),total:count(slot)+count('Both')}));
    const admissionOpen=site.admissionOpen&&slots.some((slot,i)=>{
@@ -350,15 +527,18 @@ async function api(req:Request,env:Env){
   }
   if(path==='/api/admin/students'&&method==='GET'){
    const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||1))),q=(url.searchParams.get('q')||'').trim().slice(0,80),status=url.searchParams.get('status');
-   const filter:Record<string,unknown>={};if(statuses.includes(status as Status))filter.status=status;
+   const filter:Record<string,unknown>={archivedAt:null};if(statuses.includes(status as Status))filter.status=status;
    const batch=url.searchParams.get('batch');
    if(batch&&[...preferences,'Afternoon','Both'].includes(batch))filter.batch=batch;
    if(status==='correction')filter.correctionReason={$type:'string',$ne:''};
    if(status==='due')Object.assign(filter,unpaid);
-   if(status==='link-pending'){filter.status='approved';filter.linkSentAt=null}
+   if(status==='link-pending')filter.$and=[pendingLinks];
    if(q){const escaped=q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');filter.$or=['student','mobile','city','email','_id','studentCode'].map(k=>({[k]:{$regex:escaped,$options:'i'}}));const codeSuffix=q.match(/-([a-f0-9]{10})$/i);if(codeSuffix)(filter.$or as unknown[]).push({_id:{$regex:codeSuffix[1]+'$',$options:'i'}})}
    const s=students(db);const [total,items]=await Promise.all([s.countDocuments(filter),s.find(filter,{projection:{requestFingerprint:0,account:0}}).sort({createdAt:-1,_id:1}).skip((page-1)*50).limit(50).toArray()]);return json({items:items.map(x=>({...x,studentCode:x.studentCode||studentCode(x.student,x._id)})),total,page});
   }
+  if(path==='/api/admin/backups'&&method==='GET')return await listBackups(db,url);
+  const restore=path.match(/^\/api\/admin\/backups\/([^/]+)\/restore$/);
+  if(restore&&idPattern.test(restore[1])&&method==='POST')return await restoreApplication(client,db,env,restore[1],req);
   if(path==='/api/admin/export-log'&&method==='POST'){
    const {purpose,count,detailed,format}=await req.json() as Record<string,unknown>;
    if(typeof purpose!=='string'||!purpose.trim()||purpose.length>240||typeof count!=='number'||!Number.isSafeInteger(count)||count<1||
@@ -368,17 +548,19 @@ async function api(req:Request,env:Env){
   }
   if(path==='/api/admin/payments'&&method==='GET'){
    const s=students(db);
-   const [stats]=await s.aggregate([{$project:{fee:{$ifNull:['$fee',0]},discount:{$ifNull:['$discount',0]},status:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$group:{_id:null,received:{$sum:'$paid'},discount:{$sum:'$discount'},outstanding:{$sum:{$cond:[{$eq:['$status','approved']},{$max:[0,{$subtract:[{$subtract:['$fee','$discount']},'$paid']}]},0]}}}}]).toArray();
-   const months=await s.aggregate([{$unwind:'$receipts'},{$match:{'receipts.voided':{$ne:true}}},{$group:{_id:{$substrBytes:['$receipts.date',0,7]},amount:{$sum:'$receipts.amount'}}},{$sort:{_id:1}}]).toArray();
+   // Received money remains in the report. Archived applications have no active balance.
+   const history={$unionWith:'payment_history'};
+   const [stats]=await s.aggregate([history,{$project:{archivedAt:1,fee:{$ifNull:['$fee',0]},discount:{$ifNull:['$discount',0]},status:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$group:{_id:null,received:{$sum:'$paid'},discount:{$sum:'$discount'},outstanding:{$sum:{$cond:[{$and:[{$eq:['$status','approved']},{$eq:[{$ifNull:['$archivedAt',null]},null]}]},{$max:[0,{$subtract:[{$subtract:['$fee','$discount']},'$paid']}]},0]}}}}]).toArray();
+   const months=await s.aggregate([history,{$unwind:'$receipts'},{$match:{'receipts.voided':{$ne:true}}},{$group:{_id:{$substrBytes:['$receipts.date',0,7]},amount:{$sum:'$receipts.amount'}}},{$sort:{_id:1}}]).toArray();
    const date=url.searchParams.get('date'),batch=url.searchParams.get('batch');
    if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)||batch&&![...preferences,'Afternoon','Both'].includes(batch))throw new ApiError(400,'Invalid payment filter');
-   const recent=await s.aggregate([...(batch?[{$match:{batch}}]:[]),{$unwind:'$receipts'},...(date?[{$match:{'receipts.date':date}}]:[]),{$sort:{'receipts.date':-1}},{$limit:100},{$project:{student:1,batch:1,receipt:'$receipts'}}]).toArray();
-   const states=await s.aggregate([{$project:{fee:1,discount:{$ifNull:['$discount',0]},paymentFinalizedAt:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$project:{state:{$switch:{branches:[{case:{$ne:[{$ifNull:['$paymentFinalizedAt',null]},null]},then:'Finalized'},{case:{$eq:[{$ifNull:['$fee',null]},null]},then:'Pending'},{case:{$lte:[{$subtract:[{$subtract:['$fee','$discount']},'$paid']},0]},then:'Paid'},{case:{$gt:['$paid',0]},then:'Partial'}],default:'Pending'}}}},{$group:{_id:'$state',count:{$sum:1}}}]).toArray();
+   const recent=await s.aggregate([history,...(batch?[{$match:{batch}}]:[]),{$unwind:'$receipts'},...(date?[{$match:{'receipts.date':date}}]:[]),{$sort:{'receipts.date':-1}},{$limit:100},{$project:{_id:0,student:1,batch:1,retained:1,archivedAt:1,receipt:{$cond:[{$ifNull:['$archivedAt',false]},{date:'$receipts.date',amount:'$receipts.amount',voided:'$receipts.voided'},'$receipts']}}}]).toArray();
+   const states=await s.aggregate([{$match:{archivedAt:null}},{$project:{fee:1,discount:{$ifNull:['$discount',0]},paymentFinalizedAt:1,paid:{$sum:{$map:{input:{$filter:{input:{$ifNull:['$receipts',[]]},as:'r',cond:{$ne:['$$r.voided',true]}}},as:'r',in:'$$r.amount'}}}}},{$project:{state:{$switch:{branches:[{case:{$ne:[{$ifNull:['$paymentFinalizedAt',null]},null]},then:'Finalized'},{case:{$eq:[{$ifNull:['$fee',null]},null]},then:'Pending'},{case:{$lte:[{$subtract:[{$subtract:['$fee','$discount']},'$paid']},0]},then:'Paid'},{case:{$gt:['$paid',0]},then:'Partial'}],default:'Pending'}}}},{$group:{_id:'$state',count:{$sum:1}}}]).toArray();
    return json({received:stats?.received||0,discount:stats?.discount||0,outstanding:stats?.outstanding||0,months,recent,states});
   }
   const fm=path.match(/^\/api\/admin\/students\/([^/]+)\/finance$/);
   if(fm&&idPattern.test(fm[1])&&method==='PATCH'){
-   const s=students(db),student=await s.findOne({_id:fm[1]});if(!student)throw new ApiError(404,'Student not found');if(financeLocked(student))throw new ApiError(409,'Payment has been finalized and cannot be changed.');
+   const s=students(db),student=await s.findOne({_id:fm[1],archivedAt:null});if(!student)throw new ApiError(404,'Student not found');if(financeLocked(student))throw new ApiError(409,'Payment has been finalized and cannot be changed.');
    const v=await req.json() as Record<string,unknown>,amount=(n:unknown)=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=9999999;
    const attempt=String(v.operationId||'');
    if(v.action==='receipt'&&attempt){
@@ -408,7 +590,7 @@ async function api(req:Request,env:Env){
     if(typeof v.id!=='string'||!receipts.some(r=>r.id===v.id&&!r.voided))throw new ApiError(400,'Receipt not found');receipts=receipts.map(r=>r.id===v.id?{...r,voided:true,voidReason}:r);}
    else if(v.action==='finalize'){if(!canFinalize({...student,fee,discount,receipts}))throw new ApiError(400,'Clear the balance before finalizing.');paymentFinalizedAt=new Date();}
    else throw new ApiError(400,'Unknown finance action');
-   const write=(session?:ClientSession)=>s.updateOne({_id:student._id,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}},{$set:{fee,discount,receipts,batch,...(paymentFinalizedAt?{paymentFinalizedAt}:{}),updatedAt:new Date()}},{session});
+   const write=(session?:ClientSession)=>s.updateOne({_id:student._id,archivedAt:null,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}},{$set:{fee,discount,receipts,batch,...(batch!==student.batch?{linkSentAt:null}:{}),...(paymentFinalizedAt?{paymentFinalizedAt}:{}),updatedAt:new Date()}},{session});
    const reference=v.action==='receipt'?receipts[receipts.length-1].reference:'';
    let r;
    if(reference){
@@ -426,32 +608,20 @@ async function api(req:Request,env:Env){
   const m=path.match(/^\/api\/admin\/students\/([^/]+)(\/photo)?$/);
   if(m&&idPattern.test(m[1])){
    const id=m[1];if(m[2]&&method==='GET'){
-    if(!await students(db).findOne({_id:id},{projection:{_id:1}}))throw new ApiError(404,'Student not found');
+    if(!await students(db).findOne({_id:id,archivedAt:null},{projection:{_id:1}}))throw new ApiError(404,'Student not found');
     const sql=pg(env);const [photo]=await sql`SELECT encode(bytes,'hex') AS hex FROM student_photos WHERE student_id=${id}::uuid`;if(!photo)throw new ApiError(404,'Photo unavailable');
     const body=Uint8Array.from((String(photo.hex).match(/.{2}/g)||[]).map(n=>parseInt(n,16)));
     return new Response(body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':(url.searchParams.has('download')?'attachment':'inline')+'; filename="student-'+id+'.jpg"'}});
    }
-   if(!m[2]&&method==='DELETE'){const student=await students(db).findOne({_id:id});if(student&&financeLocked(student))throw new ApiError(409,'Finalized payment records cannot be deleted');if(student&&received(student)>0)throw new ApiError(409,'Void recorded payments before deleting this application');if(!student)throw new ApiError(404,'Student not found');
-    const sql=pg(env);
-    const [photo]=await sql`SELECT xmin::text AS revision FROM student_photos WHERE student_id=${id}::uuid`;
-    const queue=db.collection<PhotoCleanup>('photo_cleanup');
-    const job={_id:id,revision:String(photo?.revision),queuedAt:new Date()};
-    if(photo)await queue.updateOne({_id:id},{$set:{revision:job.revision,queuedAt:job.queuedAt}},{upsert:true});
-    const removed=await students(db).deleteOne({_id:id,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}});
-    if(!removed.deletedCount)throw new ApiError(409,'Record changed. Refresh and retry.');
-    if(photo)try{await finishCleanup(db,env,job)}catch{
-     console.warn('Photo cleanup queued after student deletion');
-     return json({ok:true,cleanupPending:true});
-    }
-    return json({ok:true});
-   }
+   if(!m[2]&&method==='DELETE')return await archiveApplication(db,id,req);
    if(!m[2]&&method==='PATCH'){const v=await req.json() as {status:Status;assignedBatch?:string;ifMatch?:string;linkSent?:boolean;reason?:string;field?:string;value?:string;settled?:boolean;guardianConfirmed?:boolean;correctionReason?:string};
-    const current=await students(db).findOne({_id:id});
+    const current=await students(db).findOne({_id:id,archivedAt:null});
     if(!current)throw new ApiError(404,'Student not found');
     checkVersion(v.ifMatch,current.updatedAt);
     if(v.linkSent!==undefined){
+     if(v.linkSent&&current.age==='Under 18'&&!current.guardianConfirmed)throw new ApiError(409,'Confirm guardian details before sending the class link.');
      if(typeof v.linkSent!=='boolean'||current.status!=='approved')throw new ApiError(400,'Approve the application first.');
-     const result=await students(db).updateOne({_id:id,updatedAt:current.updatedAt},{$set:{linkSentAt:v.linkSent?new Date():null,updatedAt:new Date()}});
+     const result=await students(db).updateOne({_id:id,archivedAt:null,updatedAt:current.updatedAt},{$set:{linkSentAt:v.linkSent?new Date():null,updatedAt:new Date()}});
      if(!result.matchedCount)throw new ApiError(409,'Reload the student first.');
      return json({ok:true});
     }
@@ -461,7 +631,7 @@ async function api(req:Request,env:Env){
     let changes:Partial<Student>,note:string;
     if(v.guardianConfirmed!==undefined){
      if(current.age!=='Under 18'||typeof v.guardianConfirmed!=='boolean')throw new ApiError(400,'Check guardian details.');
-     changes={guardianConfirmed:v.guardianConfirmed};
+     changes={guardianConfirmed:v.guardianConfirmed,...(!v.guardianConfirmed?{linkSentAt:null}:{})};
      note=v.guardianConfirmed?'Guardian confirmed privately':'Guardian confirmation cleared';
     }else if(v.correctionReason!==undefined){
      if(typeof v.correctionReason!=='string'||v.correctionReason.length>220)throw new ApiError(400,'Check correction reason.');
@@ -475,7 +645,7 @@ async function api(req:Request,env:Env){
      if(!value||value.length>100||value===current[key]||(key==='mobile'&&!validPhone(value))||
        (key==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))||(key==='guardian'&&current.age!=='Under 18'))
       throw new ApiError(400,'Check the corrected value.');
-     changes={[key]:value,correctionReason:'',...(['mobile','guardian'].includes(key)?{guardianConfirmed:false}:{})};
+     changes={[key]:value,correctionReason:'',...(['mobile','guardian'].includes(key)?{guardianConfirmed:false,linkSentAt:null}:{})};
      note='Corrected '+key+' · '+reason;
     }else{
      if(!statuses.includes(v.status))throw new ApiError(400,'Invalid status');
@@ -494,7 +664,7 @@ async function api(req:Request,env:Env){
      }
      note=current.status+' → '+v.status+(changes.batch?' · '+changes.batch:'')+(reason?' · '+reason:'')+(v.status==='rejected'&&received(current)>0?' · Settlement confirmed':'');
     }
-    const write=(session?:ClientSession)=>students(db).updateOne({_id:id,updatedAt:current.updatedAt},{$set:{...changes,updatedAt:at},$push:{changes:{at,note}}},{session});
+    const write=(session?:ClientSession)=>students(db).updateOne({_id:id,archivedAt:null,updatedAt:current.updatedAt},{$set:{...changes,updatedAt:at},$push:{changes:{at,note}}},{session});
     const r=changes.status==='approved'&&current.status!=='approved'?await assignSeat(client,db,env,changes.batch||current.batch,current,write):await write();
     if(!r.matchedCount)throw new ApiError(409,'Record changed. Reload the student first.');
     return json({ok:true});
@@ -546,7 +716,18 @@ async function publicCover(req:Request,env:Env){
  }finally{clearTimeout(timeout)}
 }
 
-export default {async fetch(req:Request,env:Env):Promise<Response>{
+export default {
+ async scheduled(_event:ScheduledController,bindings:Env){
+  const env=normalizeEnv(bindings);
+  const client=await connect(env);
+  try{
+   const db=client.db('al_misbah');
+   await purgeExpiredBackups(client,db,env);
+   await reconcileUploads(db,env);
+   await retryCleanup(db,env);
+  }finally{await client.close()}
+ },
+ async fetch(req:Request,env:Env):Promise<Response>{
  try{
   const url=new URL(req.url),path=url.pathname;
   const cover=['/phone-420.webp','/phone-780.webp','/phone-1120.webp','/classroom-512.webp', '/classroom-864.webp', '/classroom-1280.webp', '/classroom-1706.webp','/cover-320.webp','/cover-480.webp','/cover-640.webp'].includes(path)||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));

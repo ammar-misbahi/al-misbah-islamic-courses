@@ -41,10 +41,37 @@ const panel=el('div','panel'),error=el('p','error'),status=el('span','status','C
 error.setAttribute('role','alert');status.setAttribute('role','status');
 root.replaceChildren(bar,error,panel);
 let socket:Socket|undefined;
+type AdminSession={expiresAt?:number;serverTime?:number};
+let ownerClock:{sync:(v:AdminSession)=>void;clear:()=>void}|undefined;
+function leaveAdminChat(expired=true){
+ ownerClock?.clear();socket?.disconnect();root.replaceChildren();
+ try{localStorage.removeItem('admin-editor')}catch{}
+ location.replace(expired?'/admin/login/?next=chat':'/admin/login/');
+}
+if(admin)window.addEventListener('storage',event=>{
+ if(event.key==='admin-editor'&&event.newValue===null)leaveAdminChat();
+});
+async function mountAdminNav(access:AdminSession){
+ const {sidebar,routeForPage,editorHint,sessionClock}=await import('./admin-home');
+ ownerClock??=sessionClock(()=>leaveAdminChat());
+ ownerClock.sync(access);
+ editorHint(true);
+ if(document.querySelector('body>.sidebar'))return;
+ document.body.insertAdjacentHTML('afterbegin',sidebar('Chat'));
+ for(const button of document.querySelectorAll<HTMLButtonElement>('.nav [data-page]')){
+  button.onclick=()=>location.assign(routeForPage(button.dataset.page!));
+ }
+ const logout=document.querySelector<HTMLButtonElement>('#logout')!;
+ logout.onclick=async()=>{
+  logout.disabled=true;
+  try{await api('admin/logout','POST');leaveAdminChat(false)}
+  catch(e){fail(e);logout.disabled=false}
+ };
+}
 async function api<T>(path:string,method='GET',data?:object):Promise<T>{
  const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
  if(!r.ok){
-  if(admin&&r.status===401)location.replace('/admin/login/?next=chat');
+  if(admin&&r.status===401)leaveAdminChat();
   const result=await r.json().catch(()=>({}));
   throw Error(result.error||'Could not connect. Please try again.');
  }
@@ -210,6 +237,7 @@ async function conversation(account:Account){
  async function verifySession(){
   try{
    const current=await api<Account>(admin?'admin/chat':'account');
+   if(admin)ownerClock?.sync(current as AdminSession);
    if(!admin&&(!current.user||current.user.email!==account.user?.email)){
     conn.disconnect();root.replaceChildren();location.replace('/chat/');
    }
@@ -250,6 +278,7 @@ async function start(){
  panel.replaceChildren(chatPlaceholder());
  try{
   const account=await api<Account>(admin?'admin/chat':'account');
+  if(admin)await mountAdminNav(account as AdminSession);
   if(admin||account.user)await conversation(account);else login(account);
  }catch(e){
   if(!admin){unavailable();return}

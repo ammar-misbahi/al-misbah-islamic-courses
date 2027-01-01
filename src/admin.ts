@@ -5,19 +5,14 @@ import {slots} from './course';
 import {editableSections,feeQuote,legacyFee,validatedSettings,settingsSignature,normalizeFeeInput,received,due,studentCode,paymentState,financeLocked,canFinalize,MONGO_FREE_REFERENCE_BYTES,NEON_FREE_REFERENCE_BYTES,MAX_STORAGE,storageUsage,type StorageMetrics,type Finance,type SiteSettings} from './shared';
 import {compress} from './photo';
 type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
-import {dashboard,phoneMenu,type Summary} from './admin-home';
+import {brand,editorHint,pageRoutes,routeForPage,sidebar,sessionClock,dashboard,phoneMenu,type Summary} from './admin-home';
 const root=document.querySelector<HTMLElement>('#admin')!;
 let directPage=new URLSearchParams(location.search).get('edit');
 const directLanguage=new URLSearchParams(location.search).get('lang');
-function editorHint(show:boolean){
- try{if(show)localStorage.setItem('admin-editor','1');else localStorage.removeItem('admin-editor')}catch{}
-}
 const escape=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let batchFilter='';
 let gridMode=false;let selected='Overview',page=1,q='',status='',students:Student[]=[],total=0;
-const pageRoutes:Record<string,string>={Overview:'overview',Students:'students',Payments:'payments',Courses:'courses','Website editor':'website-editor',Storage:'storage'};
-const routeForPage=(key:string)=>'/admin/'+pageRoutes[key]+'/';
 function pageFromLocation(){
  const path=location.pathname.replace(/\/+$/,'');
  const slug=path==='/admin/login'?new URLSearchParams(location.search).get('next'):path.startsWith('/admin/')?path.slice('/admin/'.length):location.hash.slice(1);
@@ -26,11 +21,84 @@ function pageFromLocation(){
 let loadRevision=0;
 let editorDirty=()=>false;
 let disposeStudio=()=>{};
+let historyIndex=0,restoring=false,signingOut=false;
+const dirtyDialog=()=>document.querySelector('dialog[open][data-unsaved]');
+function recordInput(event:Event){
+ const dialog=(event.target as Element).closest('dialog');
+ if(dialog?.querySelector('#changeStatus,#receiptAmount,#doneLine'))dialog.dataset.unsaved='true';
+}
+document.addEventListener('input',recordInput);
+document.addEventListener('change',recordInput);
+document.addEventListener('close',event=>{
+ if(event.target instanceof HTMLDialogElement)delete event.target.dataset.unsaved;
+},true);
+// The browser's Escape action and the profile's close button bypass route navigation.
+function confirmDialogExit(event:Event){
+ if(event.type==='click'&&!(event.target instanceof Element&&event.target.closest('dialog .close')))return;
+ const dialog=dirtyDialog();
+ if(!dialog?.querySelector('#changeStatus,#receiptAmount'))return;
+ if(!(event.target instanceof Element)||event.target.closest('dialog')!==dialog)return;
+ if(!window.confirm('Close this student record and discard your changes?')){
+  event.preventDefault();event.stopPropagation();
+ }
+}
+document.addEventListener('cancel',confirmDialogExit,true);
+document.addEventListener('click',confirmDialogExit,true);
 function canLeaveEditor(){
+ if(signingOut)return false;
+ if(dirtyDialog())return window.confirm('Discard unsaved changes and leave this page?');
  return !editorDirty()||window.confirm(selected==='Courses'?'Leave Courses and discard unsaved changes?':'Leave the editor and discard unpublished changes?');
 }
-async function navigate(next:string){if(!Object.hasOwn(pageRoutes,next)||!canLeaveEditor())return;selected=next;const route=routeForPage(next);if(location.pathname!==route||location.hash||location.search)history.pushState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});await load()}
-window.addEventListener('popstate',()=>{if(!document.querySelector('#view'))return;if(!canLeaveEditor()){history.pushState(null,'',routeForPage(selected));return}[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse().forEach(d=>d.close('cancel'));selected=pageFromLocation();const route=routeForPage(selected);if(location.pathname!==route||location.hash||location.search)history.replaceState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});void load()});
+window.addEventListener('beforeunload',event=>{
+ if(!signingOut&&(editorDirty()||dirtyDialog())){event.preventDefault();event.returnValue=true}
+});
+function closeDialogs(){
+ for(const dialog of [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse())dialog.close('cancel');
+}
+async function navigate(next:string){
+ if(!Object.hasOwn(pageRoutes,next)||!root.querySelector('#view')||!canLeaveEditor())return;
+ selected=next;
+ const route=routeForPage(next);
+ if(location.pathname!==route||location.hash||location.search)history.pushState({index:++historyIndex},'',route);
+ frame();window.scrollTo({top:0,behavior:'instant'});await load();
+}
+window.addEventListener('popstate',event=>{
+ if(!root.querySelector('#view')){location.reload();return}
+ if(restoring){restoring=false;return}
+ const nextIndex=event.state?.index??0;
+ if(!canLeaveEditor()){
+  if(historyIndex!==nextIndex){restoring=true;history.go(historyIndex-nextIndex)}
+  else history.replaceState({index:historyIndex},'',routeForPage(selected));
+  return;
+ }
+ historyIndex=nextIndex;closeDialogs();
+ selected=pageFromLocation();frame();window.scrollTo({top:0,behavior:'instant'});void load();
+});
+const ownerClock=sessionClock(()=>endSession());
+function endSession(expired=true){
+ window.clearTimeout(backupTick);
+ ownerClock.clear();
+ if(!root.querySelector('#view'))return;
+ ++loadRevision;
+ disposeStudio();closeDialogs();
+ document.querySelectorAll('body>dialog,.admin-toast,#print-export').forEach(el=>el.remove());
+ students=[];page=backupPage=1;q=status=batchFilter=backupQuery='';total=0;
+ editorHint(false);root.inert=false;signingOut=false;
+ if(!expired)history.replaceState(null,'','/admin/login/');
+ login(expired?'Session ended. Sign in again.':'');
+}
+window.addEventListener('storage',event=>{
+ if(event.key==='admin-editor'&&event.newValue===null)endSession();
+});
+window.addEventListener('pagehide',event=>{
+ if(event.persisted)document.documentElement.hidden=true;
+});
+window.addEventListener('pageshow',event=>{
+ if(event.persisted){disposeStudio();closeDialogs();location.reload()}
+});
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&root.querySelector('#view')&&!signingOut)void api('admin/editor-access').catch(()=>{});
+});
 type ConfirmOptions={title:string;message:string;action:string;danger?:boolean};
 function confirmAction(options:ConfirmOptions):Promise<boolean>{
  return new Promise(resolve=>{
@@ -52,11 +120,33 @@ function confirmAction(options:ConfirmOptions):Promise<boolean>{
 let toastTimer:number|undefined;
 function notify(message:string,warning=false){document.querySelector('.admin-toast')?.remove();if(toastTimer!==undefined)window.clearTimeout(toastTimer);const toast=document.createElement('div');toast.className='admin-toast'+(warning?' warning':'');toast.setAttribute('role','status');const mark=document.createElement('span');mark.className='toast-mark';mark.setAttribute('aria-hidden','true');mark.textContent=warning?'!':'✓';const text=document.createElement('span');text.textContent=message;const dismiss=document.createElement('button');dismiss.type='button';dismiss.setAttribute('aria-label','Dismiss notification');dismiss.textContent='×';dismiss.onclick=()=>toast.remove();toast.append(mark,text,dismiss);document.body.append(toast);toastTimer=window.setTimeout(()=>toast.remove(),5500)}
 
-async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{const r=await fetch('/api/'+route,{method,credentials:'same-origin',headers:data&&!(data instanceof FormData)?{'Content-Type':'application/json'}:{},body:data instanceof FormData?data:data?JSON.stringify(data):undefined,cache:'no-store'});const a=await r.json().catch(()=>({error:'Service unavailable'}));if(!r.ok)throw Error(a.error||'Something went wrong');return a}
-const brand='<div class="brand"><img src="/al-misbah-logo.svg" alt="Al Misbah logo"><div>Al Misbah<small>ADMIN</small></div></div>';
+class SessionEnded extends Error{
+ constructor(){super('Session ended. Sign in again.')}
+}
+async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{
+ const r=await fetch('/api/'+route,{
+  method,credentials:'same-origin',cache:'no-store',
+  headers:data&&!(data instanceof FormData)?{'Content-Type':'application/json'}:{},
+  body:data instanceof FormData?data:data?JSON.stringify(data):undefined
+ });
+ if(r.status===401&&route.startsWith('admin/')&&route!=='admin/login'){
+  if(route==='admin/logout')return undefined as T;
+  endSession();
+  throw new SessionEnded();
+ }
+ const a=await r.json().catch(()=>null);
+ if(r.status===409&&a?.reviewRequired===true)throw new RestoreNeedsReview(a.error);
+ if(a===null||!r.ok)throw Error(a?.error||'Service unavailable');
+ if(route==='admin/editor-access'&&a.ok===true)ownerClock.sync(a);
+ if(route==='admin/editor-access'&&a.ok!==true){
+  endSession();throw new SessionEnded();
+ }
+ return a;
+}
 function viewHeading(){
  const headings:Record<string,[string,string,string]>={
   'Overview':['Overview','Assalamu Alaikum','Manage Al Misbah admissions in one place.'],
+  'Backup':['Admissions','Student backup','Find a deleted application and restore it to the student list.'],
   'Students':['Admissions','Students','Review applications, inspect profiles and update admission status.'],
   'Payments':['Finance','Payments & earnings','Record fees received on WhatsApp and check remaining balances.'],
   'Courses':['Course catalogue','Courses','Manage additional courses on Home and Course. Students enquire on WhatsApp.'],
@@ -83,6 +173,8 @@ function loader(label:string){
  if(selected==='Students'){
   const card='<article class="student-card"><div class="student-cover">'+placeholder('avatar')+'</div><div class="student-body">'+placeholder('name')+placeholder('short')+placeholder('cell')+placeholder('field').repeat(3)+'</div></article>';
   body='<div class="panel"><div class="toolbar">'+placeholder('search')+placeholder('tool').repeat(4)+'</div>'+(gridMode?'<div class="student-grid">'+card.repeat(8)+'</div>':pendingRows())+'</div>';
+ }else if(selected==='Backup'){
+  body='<div class="panel">'+placeholder('search')+placeholder('field').repeat(4)+'</div>';
  }else if(selected==='Payments'){
   body=stats(true)+'<section class="panel rev-panel">'+placeholder('title')+tools+placeholder('field')+'<div class="rev-scroll"><div class="rev-canvas">'+placeholder('chart')+'</div></div></section>';
  }else if(selected==='Courses'){
@@ -100,10 +192,11 @@ function login(message='',ready=true){if(location.pathname.replace(/\/+$/,'')!==
  const eyeOffIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 5.7A10.9 10.9 0 0 1 12 5.5c6.5 0 10 6.5 10 6.5a17 17 0 0 1-3.1 3.8M6 6.5C3.4 8.4 2 12 2 12s3.5 6.5 10 6.5c1.6 0 3-.4 4.2-1M10 10a3 3 0 0 0 4 4"/></svg>';
  const setVisible=(show:boolean)=>{password.type=show?'text':'password';eye.innerHTML=show?eyeOffIcon:eyeIcon;eye.setAttribute('aria-label',show?'Hide password':'Show password');eye.setAttribute('aria-pressed',String(show));eye.title=show?'Hide password':'Show password'};
  setVisible(false);eye.onclick=()=>setVisible(password.type==='password');
- $('#login').addEventListener('submit',async e=>{e.preventDefault();setVisible(false);const f=new FormData(e.target as HTMLFormElement),b=$<HTMLButtonElement>('#signIn');if(b.disabled)return;b.disabled=true;b.classList.add('is-loading');b.setAttribute('aria-busy','true');b.textContent='Signing in…';try{await api('admin/login','POST',Object.fromEntries(f));await shell();}catch(e){$('#message').textContent=(e as Error).message;b.disabled=false;b.classList.remove('is-loading');b.removeAttribute('aria-busy');b.textContent='Sign in'}})}
+ $('#login').addEventListener('submit',async e=>{e.preventDefault();setVisible(false);const f=new FormData(e.target as HTMLFormElement),b=$<HTMLButtonElement>('#signIn');if(b.disabled)return;b.disabled=true;b.classList.add('is-loading');b.setAttribute('aria-busy','true');b.textContent='Signing in…';try{await api('admin/login','POST',Object.fromEntries(f));await api('admin/editor-access');await shell();}catch(e){$('#message').textContent=(e as Error).message;b.disabled=false;b.classList.remove('is-loading');b.removeAttribute('aria-busy');b.textContent='Sign in'}})}
 function frame(){
+ document.querySelector('.admin-toast')?.remove();
  disposeStudio();
- root.innerHTML='<div class="shell"><aside class="sidebar">'+brand+'<button class="account-menu" data-tab="More" aria-label="Account menu" aria-haspopup="dialog">AM</button><div class="nav">'+Object.keys(pageRoutes).map(n=>'<button data-page="'+n+'" class="'+(n===selected?'active':'')+'">'+n+'</button>').join('')+'<a class="nav-chat" href="/admin/chat/">Chat</a></div><div class="sidebar-actions"><a href="/">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside><main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main>'+phoneMenu(selected)+'</div>';
+ root.innerHTML='<div class="shell">'+sidebar(selected)+'<main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main>'+phoneMenu(selected)+'</div>';
  const more=$<HTMLDialogElement>('.admin-more');
  more.onclick=e=>{if(e.target===more)more.close()};
  for(const tab of root.querySelectorAll<HTMLButtonElement>('[data-tab]')){
@@ -115,7 +208,15 @@ function frame(){
    void navigate(target);
   };
  }
- document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));$('#logout').onclick=async()=>{if(!canLeaveEditor())return;try{await api('admin/logout','POST');editorHint(false);disposeStudio();loadRevision++;history.replaceState(null,'','/admin/login/');login()}catch(e){$('#message').textContent=(e as Error).message}};}
+ document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));
+ $('#logout').onclick=async()=>{
+  if(!canLeaveEditor())return;
+  signingOut=true;root.inert=true;
+  try{await api('admin/logout','POST');endSession(false)}
+  catch(e){if(root.querySelector('#view'))$('#message').textContent=(e as Error).message}
+  finally{signingOut=false;root.inert=false}
+ };
+}
 const heading=(eyebrow:string,title:string,desc:string)=>'<div class="top"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1><p>'+desc+'</p></div></div>';
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
 const pill=(s:string)=>'<span class="pill '+escape(s)+'">'+escape(s)+'</span>';
@@ -135,9 +236,14 @@ function attachShortcuts(d:HTMLDialogElement,s:Student){
   a.href='https://wa.me/'+phone+'?text='+encodeURIComponent('Assalamu Alaikum. Al Misbah · '+ref(s)+' · '+s.batch+'\n'+text);
   a.target='_blank';a.rel='noopener noreferrer';tools.append(a);
  };
+ if(s.age==='Under 18'&&!s.guardianConfirmed){
+  draft('Ask guardian','Please confirm privately that you are the parent or guardian and approve this application.');
+  const note=document.createElement('p');
+  note.textContent='Confirm this guardian before sending a payment reminder or class invitation.';
+  tools.append(note);d.querySelector('h2')?.after(tools);return;
+ }
  const balance=s.fee===undefined?'':(' Balance '+money(due(s))+'.');
  draft('WhatsApp',s.fee===undefined?'Please contact me about this application.':'Received '+money(received(s))+'.'+balance);
- if(s.age==='Under 18'&&!s.guardianConfirmed)draft('Ask guardian','Please confirm privately that you are the parent or guardian and approve this application.');
  if(s.correctionReason)draft('Request correction','Please check the following detail and reply privately: '+s.correctionReason);
  if(s.fee!==undefined&&due(s)>0&&s.status!=='rejected')draft('Fee reminder','The remaining balance is '+money(due(s))+'. Please message me before paying if you have already sent it.');
  if(s.status==='approved')draft('Class invitation','Your admission is confirmed. I will share your class details here. Please keep the invitation private.');
@@ -243,12 +349,136 @@ function studentReview(d:HTMLDialogElement,s:Student){
   }catch(e){d.querySelector('.message')!.textContent=(e as Error).message;button.disabled=false}
  };
 }
-function profile(s:Student){const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="profile"><div><img class="student-photo" alt="Student profile" src="/api/admin/students/'+s._id+'/photo"><p><a class="btn secondary" href="/api/admin/students/'+s._id+'/photo?download=1">Download photo</a></p></div><dl>'+Object.entries({ID:ref(s),Age:s.age,Guardian:s.guardian,WhatsApp:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Consent:s.consent?'Yes':'No','Guardian consent':s.guardianConsent?'Yes':'No',Applied:new Date(s.createdAt).toLocaleString('en-IN')}).map(([k,v])=>'<dt>'+escape(k)+'</dt><dd>'+escape(v||'—')+'</dd>').join('')+'</dl></div><hr><label>Application status<select id="changeStatus">'+['pending','approved','rejected'].map(st=>'<option '+(st===s.status?'selected':'')+'>'+st+'</option>').join('')+'</select></label><p class="message" role="status"></p><button class="btn" id="saveStatus">Save status</button> <button class="btn secondary" id="financeStudent">Fee, discount & payments</button> <button class="btn secondary" id="deleteStudent" '+(financeLocked(s)?'disabled':'')+'>Delete application</button>';document.body.append(d);attachShortcuts(d,s);studentReview(d,s);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();d.querySelector<HTMLButtonElement>('#financeStudent')!.onclick=()=>{d.close();void financeProfile(s)};d.querySelector<HTMLButtonElement>('#deleteStudent')!.onclick=async()=>{if(!await confirmAction({title:'Delete application?',message:'Permanently delete '+s.student+'’s application and profile photo? This cannot be undone.',action:'Delete application',danger:true}))return;const b=d.querySelector<HTMLButtonElement>('#deleteStudent')!;b.disabled=true;let pending=false;try{pending=!!(await api<{cleanupPending?:boolean}>('admin/students/'+s._id,'DELETE')).cleanupPending}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify(pending?'Application deleted. Open Storage in a minute to retry photo removal.':'Application deleted.')};d.querySelector<HTMLButtonElement>('#saveStatus')!.onclick=async()=>{const b=d.querySelector<HTMLButtonElement>('#saveStatus')!;
+type BackupItem=Pick<Student,'_id'|'student'|'studentCode'|'status'|'batch'|'updatedAt'>&{archivedAt:string;purgeAt:string};
+class RestoreNeedsReview extends Error {}
+let backupQuery='',backupPage=1;
+const backupIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg>';
+const backupDate=(value:string)=>new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST';
+async function moveToBackup(d:HTMLDialogElement,s:Student){
+ const button=d.querySelector<HTMLButtonElement>('#deleteStudent')!;
+ if(button.disabled||!await confirmAction({
+  title:'Move to Backup?',
+  message:s.student+' will leave the student list and release any reserved seat. You can restore the application and photo for 3 calendar months. After that, personal details are deleted. Only the name and payment figures are kept for payment records.',
+  action:'Move to Backup',danger:true
+ })||!d.isConnected||!d.open)return;
+ button.disabled=true;
+ try{
+  const result=await api<{purgeAt:string}>('admin/students/'+s._id,'DELETE',{ifMatch:s.updatedAt});
+  if(!d.isConnected)return;
+  d.close();backupQuery='';backupPage=1;
+  page=1;q=status=batchFilter='';
+  await navigate('Students');
+  if(selected==='Students'&&root.querySelector('#view'))notify('Moved to Backup. Restore before '+backupDate(result.purgeAt)+'.');
+ }catch(e){
+  d.querySelector('.message')!.textContent=(e as Error).message;
+  button.disabled=false;
+ }
+}
+let backupTick:number|undefined;
+function backupTimeLeft(ms:number){
+ if(ms<=0)return 'Restore period ended';
+ const days=Math.floor(ms/86400000),hours=Math.floor(ms/3600000)%24,minutes=Math.floor(ms/60000)%60;
+ const units=(value:number,label:string)=>value+' '+label+(value===1?'':'s');
+ const left=days?units(days,'day')+(hours?' '+hours+'h':'')
+  :hours?units(hours,'hour')+(minutes?' '+minutes+'m':'')
+  :minutes?units(minutes,'minute'):'under a minute';
+ return 'Deletes in '+left;
+}
+function startBackupClock(serverTime:number,rev:number){
+ const offset=serverTime-Date.now();
+ const tick=()=>{
+  if(loadRevision!==rev)return;
+  let delay=60000,active=false;
+  for(const time of document.querySelectorAll<HTMLTimeElement>('time[data-deadline]')){
+   const ms=Date.parse(time.dateTime)-Date.now()-offset;
+   time.textContent=backupTimeLeft(ms);
+   time.classList.toggle('soon',ms<7*86400000);
+   if(ms<=0){
+    const menu=time.closest('.backup-row')!.querySelector<HTMLDetailsElement>('.backup-actions')!;
+    menu.open=false;menu.hidden=true;
+   }else{
+    active=true;
+    delay=Math.min(delay,ms,ms%60000+100);
+   }
+  }
+  if(active)backupTick=window.setTimeout(tick,Math.max(200,delay));
+ };
+ tick();
+}
+function closeBackupMenu(event:Event){
+ const open=document.querySelector<HTMLDetailsElement>('.backup-actions[open]');
+ if(open&&!open.contains(event.target as Node))open.open=false;
+}
+document.addEventListener('click',closeBackupMenu);
+document.addEventListener('focusin',closeBackupMenu);
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ const menu=document.querySelector<HTMLDetailsElement>('.backup-actions[open]');
+ if(menu){menu.open=false;menu.querySelector('summary')?.focus()}
+});
+async function backupList(rev:number){
+ const data=await api<{items:BackupItem[];total:number;serverTime:number}>('admin/backups?'+new URLSearchParams({page:String(backupPage),q:backupQuery}));
+ if(rev!==loadRevision)return;
+ if(!data.items.length&&backupPage>1){backupPage=Math.max(1,Math.min(backupPage-1,Math.ceil(data.total/25)));void load();return}
+ const rows=data.items.map(item=>{
+  return '<li class="backup-row"><div class="backup-person"><strong>'+escape(item.student)+'</strong><span>'+escape(item.studentCode)+' · '+escape(item.batch)+' · '+escape(item.status)+'</span></div>'+
+   '<div class="backup-dates"><time data-deadline datetime="'+escape(item.purgeAt)+'"></time><span>'+backupDate(item.purgeAt)+'</span></div>'+
+   '<details class="backup-actions" name="backup-actions"><summary aria-label="Actions for '+escape(item.student)+'"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="10" cy="4" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="10" cy="16" r="1.7"/></svg></summary>'+
+   '<button type="button" data-restore="'+escape(item._id)+'" aria-label="Restore '+escape(item.student)+'"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/></svg>Restore</button></details></li>';
+ }).join('');
+ const empty=backupQuery?'No matching applications. Try another name, number or ID.':'Backup is empty. Deleted applications will appear here for 3 calendar months.';
+ $('#view').innerHTML=viewHeading()+'<section class="panel backup-panel">'+
+  '<div class="backup-summary">'+backupIcon+'<div><strong>3 calendar months to restore</strong><p>Then we delete the application and photo. Only the name and payment figures stay in the report.</p></div></div>'+
+  '<form class="backup-search"><input type="search" id="backupSearch" aria-label="Search backups by name, ID or number" placeholder="Name, ID or number" maxlength="80" value="'+escape(backupQuery)+'"><button class="btn secondary">Search</button>'+(backupQuery?'<button type="button" id="backupClear" class="btn secondary">Clear</button>':'')+'</form>'+
+  (rows?'<div class="backup-count">'+data.total+' application'+(data.total===1?'':'s')+' · Earliest deadline first</div><ul class="backup-list">'+rows+'</ul>':'<p class="empty">'+empty+'</p>')+
+  (data.total>25?'<div class="toolbar"><button class="btn secondary" id="backupPrev" '+(backupPage<=1?'disabled':'')+'>Previous</button>Page '+backupPage+'<button class="btn secondary" id="backupNext" '+(backupPage*25>=data.total?'disabled':'')+'>Next</button></div>':'')+
+  '<button type="button" class="btn secondary" id="backToStudents">View students</button></section>';
+ $('.backup-search').onsubmit=event=>{
+  event.preventDefault();backupPage=1;backupQuery=$<HTMLInputElement>('#backupSearch').value.trim();void load();
+ };
+ if(backupQuery)$('#backupClear').onclick=()=>{backupQuery='';backupPage=1;void load()};
+ if(data.total>25){
+  $('#backupPrev').onclick=()=>{backupPage--;void load()};
+  $('#backupNext').onclick=()=>{backupPage++;void load()};
+ }
+ $('#backToStudents').onclick=()=>void navigate('Students');
+ startBackupClock(data.serverTime??Date.now(),rev);
+ for(const button of document.querySelectorAll<HTMLButtonElement>('[data-restore]')){
+  const item=data.items.find(row=>row._id===button.dataset.restore)!;
+  const menu=button.closest('details')!;
+  menu.ontoggle=()=>{if(menu.open)button.scrollIntoView({block:'nearest'})};
+  button.onclick=async()=>{
+   menu.open=false;
+   menu.querySelector('summary')?.focus({preventScroll:true});
+   if(!await confirmAction({title:'Restore application?',message:'Return '+item.student+' to Students with their original ID, photo and payment history? Approved seats are checked again.',action:'Restore'})||rev!==loadRevision)return;
+   button.disabled=true;
+   const restore=(pending=false)=>api<{status:string}>('admin/backups/'+item._id+'/restore','POST',{ifMatch:item.updatedAt,pending});
+   try{
+    const result=await restore().catch(async error=>{
+     if(!(error instanceof RestoreNeedsReview)||rev!==loadRevision)throw error;
+     const yes=await confirmAction({title:'Restore for review?',message:error.message+' Restore as pending without reserving a seat?',action:'Restore as pending'});
+     if(yes&&rev===loadRevision)return restore(true);
+    });
+    if(!result||rev!==loadRevision)return;
+    page=1;q=status=batchFilter='';
+    await load();
+    if(selected==='Backup'&&root.querySelector('#view'))notify('Application restored to Students · '+result.status+'.');
+   }catch(e){
+    if(rev===loadRevision)notify((e as Error).message,true);
+   }finally{button.disabled=false}
+  };
+ }
+}
+
+function profile(s:Student){const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="profile"><div><img class="student-photo" alt="Student profile" src="/api/admin/students/'+s._id+'/photo"><p><a class="btn secondary" href="/api/admin/students/'+s._id+'/photo?download=1">Download photo</a></p></div><dl>'+Object.entries({ID:ref(s),Age:s.age,Guardian:s.guardian,WhatsApp:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Consent:s.consent?'Yes':'No','Guardian consent':s.guardianConsent?'Yes':'No',Applied:new Date(s.createdAt).toLocaleString('en-IN')}).map(([k,v])=>'<dt>'+escape(k)+'</dt><dd>'+escape(v||'—')+'</dd>').join('')+'</dl></div><hr><label>Application status<select id="changeStatus">'+['pending','approved','rejected'].map(st=>'<option '+(st===s.status?'selected':'')+'>'+st+'</option>').join('')+'</select></label><p class="message" role="status"></p><button class="btn" id="saveStatus">Save status</button> <button class="btn secondary" id="financeStudent">Fee, discount & payments</button> <button class="btn secondary" id="deleteStudent">Delete application</button>';document.body.append(d);attachShortcuts(d,s);studentReview(d,s);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();d.querySelector<HTMLButtonElement>('#financeStudent')!.onclick=()=>{d.close();void financeProfile(s)};d.querySelector<HTMLButtonElement>('#deleteStudent')!.onclick=()=>void moveToBackup(d,s);d.querySelector<HTMLButtonElement>('#saveStatus')!.onclick=async()=>{const b=d.querySelector<HTMLButtonElement>('#saveStatus')!;
  const reason=d.querySelector<HTMLInputElement>('#reason')!;
  if(reason.required&&!reason.value.trim()){reason.setCustomValidity('Enter the reason for this decision.');reason.reportValidity();return}
  b.disabled=true;try{await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,reason:d.querySelector<HTMLInputElement>('#reason')!.value,settled:d.querySelector<HTMLInputElement>('#settled')!.checked,assignedBatch:d.querySelector<HTMLSelectElement>('#assignedBatch')?.value,status:d.querySelector<HTMLSelectElement>('#changeStatus')!.value})}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify('Admission status saved.')}}
 async function financeProfile(s:Student,successMessage=""){
- let site:SiteSettings;try{site=await api<SiteSettings>('admin/settings')}catch(e){$('#message').textContent=(e as Error).message;return}
+ const initialRevision=loadRevision;
+ let site:SiteSettings;
+ try{site=await api<SiteSettings>('admin/settings')}catch(e){if(initialRevision===loadRevision)$('#message').textContent=(e as Error).message;return}
+ if(initialRevision!==loadRevision)return;
  const fee=s.fee??legacyFee(site,new Date(s.createdAt),s.batch),locked=financeLocked(s),current={...s,fee};
  const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="finance-head"><small>'+escape(ref(s))+'</small>'+paymentPill(current)+'</div><section class="finance-box"><div class="payment-totals"><div><span>Net fee</span><strong>'+money(fee-(s.discount||0))+'</strong></div><div><span>Received</span><strong>'+money(received(s))+'</strong></div><div><span>Balance</span><strong>'+money(due(current))+'</strong></div></div>'+(locked?'<div class="locked-note">🔒 Payment finalized. Fee, batch, discount and receipts are now read-only.</div>':'')+'<label>Selected batch<select id="studentBatch" '+(locked?'disabled':'')+'>'+[...slots,...(slots.some(slot=>slot===s.batch)?[]:[s.batch])].map(b=>'<option '+(b===s.batch?'selected':'')+'>'+b+'</option>').join('')+'</select></label><div class="field-grid"><label>Total fee (₹)<input type="number" min="0" step="1" id="studentFee" value="'+fee+'" '+(locked?'disabled':'')+'></label><label>Discount (₹)<input type="number" min="0" step="1" id="studentDiscount" value="'+(s.discount||0)+'" '+(locked?'disabled':'')+'></label></div><div class="fee-preview" id="feePreview"></div>'+(!locked?'<button class="btn" id="savePrice">Save batch & fee</button><hr><h3>Record received payment</h3><p>Enter only money you have actually received.</p><div class="field-grid"><label>Amount (₹)<input id="receiptAmount" type="number" min="1" step="1" value="'+(due(current)||'')+'"></label><label>Payment date<input id="receiptDate" type="date"></label></div><label>UPI reference (optional)<input id="receiptRef" maxlength="100" placeholder="Leave blank for cash"></label><button class="btn" id="saveReceipt">Record payment</button>':'')+'<h3>Payment history</h3>'+((s.receipts||[]).map(r=>'<div class="receipt-row"><div>'+money(r.amount)+' · '+escape(r.date)+'<small>'+escape(r.reference)+'</small></div>'+(r.voided?'<span class="muted">Voided'+(r.voidReason?' · '+escape(r.voidReason):'')+'</span>':locked?'':'<button class="under" data-void="'+escape(r.id)+'">Void</button>')+'</div>').join('')||'<p>No receipts recorded yet.</p>')+(!locked?'<div class="finalize-box"><strong>Finalize payment</strong><p>Only after the balance is cleared. Finalizing permanently locks this payment record.</p><button class="btn" id="finalizePayment" '+(canFinalize(current)?'':'disabled')+'>Finalize & lock</button></div>':'')+'<p class="message" role="status"></p></section>';
  if(typeof s.admissionFee==='number'&&s.admissionFee<=fee){
@@ -321,13 +551,16 @@ async function financeProfile(s:Student,successMessage=""){
   const controls=Array.from(d.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('button:not(.close),input,select')),old=controls.map(b=>b.disabled);
   controls.forEach(b=>b.disabled=true);
   try{await api('admin/students/'+s._id+'/finance','PATCH',{...v,ifMatch:s.updatedAt})}catch(e){if(d.isConnected){const message=d.querySelector('.message')!;message.classList.remove('success-message');message.textContent=(e as Error).message;message.scrollIntoView({block:'nearest'});controls.forEach((b,i)=>b.disabled=old[i])}else notify((e as Error).message,true);return}
+  if(!d.isConnected||!d.open||initialRevision!==loadRevision)return;
   d.close();
   if(v.action==='finalize'){await navigate('Payments');notify('Payment finalized and locked.');return}
   const message=v.action==='receipt'?'Payment recorded successfully.':v.action==='price'?'Batch and fee saved.':'Receipt voided.';
   // Reload the current data after the write. Do not report a successful write as a failure if a refresh fails.
+  const refreshed=initialRevision+1;
   await load();
-  try{const list=await api<{items:Student[]}>('admin/students?'+new URLSearchParams({q:s._id}));const fresh=list.items.find(x=>x._id===s._id);if(fresh){await financeProfile(fresh,message);return}}catch{}
-  notify(message+' Refresh the student to view the latest details.');
+  if(loadRevision!==refreshed)return;
+  try{const list=await api<{items:Student[]}>('admin/students?'+new URLSearchParams({q:s._id}));if(loadRevision!==refreshed)return;const fresh=list.items.find(x=>x._id===s._id);if(fresh){await financeProfile(fresh,message);return}}catch{}
+  if(loadRevision===refreshed)notify(message+' Refresh the student to view the latest details.');
  };
  savePrice.onclick=()=>void save({action:'price',fee:totalInput.valueAsNumber,discount:discountInput.valueAsNumber,batch:select.value});
  saveReceipt.onclick=async()=>{
@@ -374,7 +607,7 @@ async function overview(rev:number){
  $('#quickEditor').onclick=()=>void navigate('Website editor');
  if(s.cleanupPending)$('#cleanPhotos').onclick=()=>void navigate('Storage');
 }
-async function list(rev:number){const r=await api<{items:Student[];total:number;page:number}>('admin/students?'+new URLSearchParams({q,status,batch:batchFilter,page:String(page)}));if(rev!==loadRevision)return;students=r.items;total=r.total;$('#view').innerHTML=viewHeading()+'<div class="panel"><div class="toolbar"><input id="search" aria-label="Search students by name, ID or number" placeholder="Search name, ID or number" value="'+escape(q)+'"><select id="filter" aria-label="Filter by admission status" style="width:auto">'+['','pending','approved','rejected','link-pending','due','correction'].map(s=>'<option value="'+s+'" '+(s===status?'selected':'')+'>'+(s==='link-pending'?'Link pending':s==='due'?'Balance due':s==='correction'?'Correction needed':s?s[0].toUpperCase()+s.slice(1):'All statuses')+'</option>').join('')+'</select><select id="batchFilter" aria-label="Filter by session">'+['',...slots,'Either','Afternoon','Both'].map(b=>'<option value="'+b+'" '+(b===batchFilter?'selected':'')+'>'+(b||'All sessions')+'</option>').join('')+'</select><button class="btn secondary" id="applyFilter">Search</button><div class="segmented"><button id="tableMode" class="'+(!gridMode?'on':'')+'">☷ List</button><button id="gridMode" class="'+(gridMode?'on':'')+'">▦ Grid</button></div><select id="exportFormat" aria-label="Export format"><option value="csv">Google Sheets / CSV</option><option value="excel">Excel (.xlsx)</option><option value="word">Word (.docx)</option><option value="pdf">PDF (Save as PDF)</option><option value="print">Print</option></select><button class="btn" id="export">Export ↓</button></div>'+(gridMode?cards(students):table(students))+'<div class="toolbar"><button class="btn secondary" id="prev" '+(page<=1?'disabled':'')+'>Previous</button><span class="muted">Page '+page+' · '+total+' records</span><button class="btn secondary" id="next" '+(page*50>=total?'disabled':'')+'>Next</button></div></div>';bindRows(students);$('#tableMode').onclick=()=>{gridMode=false;void load()};$('#gridMode').onclick=()=>{gridMode=true;void load()};$('#applyFilter').onclick=()=>{q=$<HTMLInputElement>('#search').value;status=$<HTMLSelectElement>('#filter').value;batchFilter=$<HTMLSelectElement>('#batchFilter').value;page=1;void load()};$('#search').onkeydown=e=>{if(e.key==='Enter')$('#applyFilter').click()};$('#batchFilter').onchange=$('#filter').onchange=()=>$('#applyFilter').click();$('#prev').onclick=()=>{page--;void load()};$('#next').onclick=()=>{page++;void load()};$('#export').onclick=()=>reviewExport(rev);
+async function list(rev:number){const r=await api<{items:Student[];total:number;page:number}>('admin/students?'+new URLSearchParams({q,status,batch:batchFilter,page:String(page)}));if(rev!==loadRevision)return;students=r.items;total=r.total;$('#view').innerHTML='<div class="student-heading">'+viewHeading()+'<button class="btn secondary" id="openBackup">'+backupIcon+'Backup</button></div>'+'<div class="panel"><div class="toolbar"><input id="search" aria-label="Search students by name, ID or number" placeholder="Search name, ID or number" value="'+escape(q)+'"><select id="filter" aria-label="Filter by admission status" style="width:auto">'+['','pending','approved','rejected','link-pending','due','correction'].map(s=>'<option value="'+s+'" '+(s===status?'selected':'')+'>'+(s==='link-pending'?'Link pending':s==='due'?'Balance due':s==='correction'?'Correction needed':s?s[0].toUpperCase()+s.slice(1):'All statuses')+'</option>').join('')+'</select><select id="batchFilter" aria-label="Filter by session">'+['',...slots,'Either','Afternoon','Both'].map(b=>'<option value="'+b+'" '+(b===batchFilter?'selected':'')+'>'+(b||'All sessions')+'</option>').join('')+'</select><button class="btn secondary" id="applyFilter">Search</button><div class="segmented"><button id="tableMode" class="'+(!gridMode?'on':'')+'">☷ List</button><button id="gridMode" class="'+(gridMode?'on':'')+'">▦ Grid</button></div><select id="exportFormat" aria-label="Export format"><option value="csv">Google Sheets / CSV</option><option value="excel">Excel (.xlsx)</option><option value="word">Word (.docx)</option><option value="pdf">PDF (Save as PDF)</option><option value="print">Print</option></select><button class="btn" id="export">Export ↓</button></div>'+(gridMode?cards(students):table(students))+'<div class="toolbar"><button class="btn secondary" id="prev" '+(page<=1?'disabled':'')+'>Previous</button><span class="muted">Page '+page+' · '+total+' records</span><button class="btn secondary" id="next" '+(page*50>=total?'disabled':'')+'>Next</button></div></div>';bindRows(students);$('#openBackup').onclick=()=>{backupPage=1;backupQuery='';void navigate('Backup')};$('#tableMode').onclick=()=>{gridMode=false;void load()};$('#gridMode').onclick=()=>{gridMode=true;void load()};$('#applyFilter').onclick=()=>{q=$<HTMLInputElement>('#search').value;status=$<HTMLSelectElement>('#filter').value;batchFilter=$<HTMLSelectElement>('#batchFilter').value;page=1;void load()};$('#search').onkeydown=e=>{if(e.key==='Enter')$('#applyFilter').click()};$('#batchFilter').onchange=$('#filter').onchange=()=>$('#applyFilter').click();$('#prev').onclick=()=>{page--;void load()};$('#next').onclick=()=>{page++;void load()};$('#export').onclick=()=>reviewExport(rev);
 }
 
 function exportRow(s:Student,detailed:boolean){
@@ -442,8 +675,11 @@ function reviewExport(rev:number){
    await api('admin/export-log','POST',{purpose:reason,count,detailed,format:formatCode});
    if(!active())return;
    const rows=all.map(student=>exportRow(student,detailed));
-   if(formatCode==='pdf'||formatCode==='print')d.close();
-   await exportRows(formatCode==='print'?'pdf':formatCode,rows);
+   const printing=formatCode==='pdf'||formatCode==='print';
+   if(printing)d.close();
+   const canExport=()=>loadRevision===rev&&(printing||d.open);
+   await exportRows(printing?'pdf':formatCode,rows,canExport);
+   if(!canExport())return;
    if(d.open)d.close();
    notify('Export prepared.');
   }catch(error){
@@ -495,7 +731,7 @@ function openPaymentSearch(){
  dialog.onclose=()=>{clearTimeout(timer);dialog.remove()};
  document.body.append(dialog);dialog.showModal();input.focus();void search();
 }
-type HistoryItem={_id:string;student:string;batch?:string;receipt:{id:string;amount:number;date:string;reference:string;voided?:boolean;voidReason?:string}};
+type HistoryItem={retained?:boolean;archivedAt?:string;student:string;batch?:string;receipt:{amount:number;date:string;reference?:string;voided?:boolean;voidReason?:string}};
 let historyDate='',historyBatch='';
 function historyEndpoint(date:string,batch:string){
  const filter=new URLSearchParams();
@@ -506,7 +742,7 @@ function historyEndpoint(date:string,batch:string){
 function historyRows(items:HistoryItem[]){
  if(!items.length)return '<p class="empty">'+(historyDate||historyBatch?'No payments match these filters.':'No receipts recorded yet. Open a student profile to record payment.')+'</p>';
  return '<div class="table-scroll"><table><thead><tr><th>Student</th><th>Batch</th><th>Date</th><th>Amount</th><th>Reference</th><th>Status</th></tr></thead><tbody>'+
-  items.map(r=>'<tr><td>'+escape(r.student)+'</td><td>'+escape(r.batch||'—')+'</td><td>'+escape(r.receipt.date)+'</td><td>'+money(r.receipt.amount)+'</td><td>'+escape(r.receipt.reference||'—')+'</td><td>'+(r.receipt.voided?'Voided'+(r.receipt.voidReason?' · '+escape(r.receipt.voidReason):''):'Received')+'</td></tr>').join('')+'</tbody></table></div>';
+  items.map(r=>'<tr><td>'+escape(r.student)+(r.retained?'<small class="receipt-kind">Payment only</small>':r.archivedAt?'<small class="receipt-kind">In Backup</small>':'')+'</td><td>'+escape(r.batch||'—')+'</td><td>'+escape(r.receipt.date)+'</td><td>'+money(r.receipt.amount)+'</td><td>'+escape(r.receipt.reference||'—')+'</td><td>'+(r.receipt.voided?'Voided'+(r.receipt.voidReason?' · '+escape(r.receipt.voidReason):''):'Received')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function paymentHistory(rev:number,items:HistoryItem[]){
  const wrapper=$('#history');
@@ -533,7 +769,7 @@ function paymentHistory(rev:number,items:HistoryItem[]){
 }
 async function payments(rev:number){
  const s=await api<{received:number;discount:number;outstanding:number;months:{_id:string;amount:number}[];states?:{_id:string;count:number}[];recent:HistoryItem[]}>(historyEndpoint(historyDate,historyBatch));if(rev!==loadRevision)return;
- const states=['Pending','Partial','Paid','Finalized'].map(label=>({label,count:s.states?.find(x=>x._id===label)?.count||0})),totalStates=states.reduce((sum,x)=>sum+x.count,0);const stateChart='<div class="panel"><h2>Payment status</h2><p>'+totalStates+' student applications</p><div class="payment-chart">'+states.map(x=>'<div class="payment-chart-row"><span>'+x.label+'</span><div class="payment-chart-track"><div class="'+x.label.toLowerCase()+'" style="width:'+(totalStates?100*x.count/totalStates:0)+'%"></div></div><strong>'+x.count+'</strong></div>').join('')+'</div></div>';
+ const states=['Pending','Partial','Paid','Finalized'].map(label=>({label,count:s.states?.find(x=>x._id===label)?.count||0})),totalStates=states.reduce((sum,x)=>sum+x.count,0);const stateChart='<div class="panel"><h2>Payment status</h2><p>'+totalStates+' active applications</p><div class="payment-chart">'+states.map(x=>'<div class="payment-chart-row"><span>'+x.label+'</span><div class="payment-chart-track"><div class="'+x.label.toLowerCase()+'" style="width:'+(totalStates?100*x.count/totalStates:0)+'%"></div></div><strong>'+x.count+'</strong></div>').join('')+'</div></div>';
  $('#view').innerHTML=viewHeading()+'<div class="stats finance-stats">'+[['Total received',s.received],['Approved balance due',s.outstanding],['Discounts granted',s.discount]].map(([label,value])=>'<div class="card"><div class="stat-label">'+label+'</div><div class="stat-value">'+money(Number(value))+'</div></div>').join('')+'</div><section class="panel rev-panel" id="revenuePanel"></section>'+stateChart+'<div class="panel"><div class="top"><h2>Payment history</h2><div class="payment-actions"><button class="btn secondary" id="goStudents">Students</button><button class="btn" id="quickPayment">+ Add payment</button></div></div><div id="history"></div></div>';paymentHistory(rev,s.recent);renderRevenueChart(s.months);$('#goStudents').onclick=()=>void navigate('Students');$('#quickPayment').onclick=openPaymentSearch;
 }
 async function editor(rev:number){
@@ -582,16 +818,17 @@ async function editor(rev:number){
   n.textContent=text;n.className='editor-state '+kind;
   $('#previewState').textContent=kind==='dirty'?'Unsaved preview':kind==='error'?'Check changes':kind==='success'?'Published':'Live content';
   pub.disabled=publishing||!kind;
-  pub.textContent=publishing?'Publishing…':'Publish';
+  pub.textContent=retrying()?(publishing?'Verifying…':'Retry verification'):(publishing?'Publishing…':'Publish');
  };
  const signal=(type:'settings'|'image')=>{const data={type,at:Date.now()};try{const channel=new BroadcastChannel('almisbah-public-update');channel.postMessage(data);channel.close()}catch{}try{localStorage.setItem('almisbah-public-update',JSON.stringify(data))}catch{}};
  editorDirty=()=>{if(rev!==loadRevision)return false;try{return !!photo.files?.length||settingsSignature(site)!==publishedSignature}catch{return true}};
- window.onbeforeunload=()=>editorDirty()?'Unsaved changes':undefined;
+ let pendingVerification:SiteSettings|undefined;
+ const retrying=()=>{try{return !!pendingVerification&&settingsSignature(pendingVerification)===settingsSignature(site)}catch{return false}};
  const changed=()=>{let dirty=true;try{dirty=settingsSignature(site)!==publishedSignature}catch{}status(dirty?'Unpublished changes':'No changes',dirty?'dirty':'')};
  const busy=(value:boolean)=>{
   publishing=value;root.inert=value;
   pub.disabled=value||!$('#editState').matches('.dirty,.error');
-  pub.textContent=value?'Publishing…':'Publish';
+  pub.textContent=retrying()?(value?'Verifying…':'Retry verification'):(value?'Publishing…':'Publish');
   pub.classList.toggle('is-loading',value);pub.setAttribute('aria-busy',String(value));
  };
  const feeSummary=()=>{
@@ -602,11 +839,11 @@ async function editor(rev:number){
 
  const push=()=>{if(previewReady)iframe.contentWindow?.postMessage({type:'almisbah-editor',settings:site},location.origin)};
  const draw=()=>{
- $('#fields').innerHTML='<h2>'+labels[group]+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Total per student</span><strong id="previewFee">'+feeSummary()+'</strong><small>Course fee + admission fee · updates the homepage, fees page and future admissions. Publish to update the website.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(([key,section])=>section===group&&(['fee','singleFee','contact'].includes(key)||(editLang==='en'?!key.includes('.'):key.startsWith(editLang+'.')))).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'786':initial[key]||'Leave blank for original content';const control=key==='contact'?'<input type="tel" autocomplete="off" dir="ltr" id="edit-contact" data-key="contact" maxlength="22" placeholder="+91 followed by 10 digits" value="'+escape(value)+'">':feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset uses automatic pricing.</small>':'<textarea dir="auto" id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
+ $('#fields').innerHTML='<h2>'+labels[group]+'</h2>'+(group==='Fees'?'<div class="fee-preview"><span>Total per student</span><strong id="previewFee">'+feeSummary()+'</strong><small>Publish to update course and admission fees for future applications. Existing student balances stay the same.</small></div>':'')+(group==='Admissions'?'<label class="check"><input id="admissionOpen" type="checkbox" '+(site.admissionOpen?'checked':'')+'> Accept new applications</label>':'')+all.filter(([key,section])=>section===group&&(['fee','singleFee','contact'].includes(key)||(editLang==='en'?!key.includes('.'):key.startsWith(editLang+'.')))).map(([key,,label])=>{const isGeneral=general.some(g=>g[0]===key),value=isGeneral?String(site[key as keyof SiteSettings]||''):site.copy[key]||'';const feeField=key==='fee'||key==='singleFee',description=feeField?'786':initial[key]||'Leave blank for original content';const control=key==='contact'?'<input type="tel" autocomplete="off" dir="ltr" id="edit-contact" data-key="contact" maxlength="22" placeholder="+91 followed by 10 digits" value="'+escape(value)+'">':feeField?'<input type="text" inputmode="numeric" id="edit-'+key+'" data-key="'+key+'" maxlength="20" placeholder="'+escape(description)+'" value="'+escape(value)+'"><small class="field-help">Enter the full amount in rupees. No need to type ₹. Reset uses automatic pricing.</small>':'<textarea dir="auto" id="edit-'+key+'" data-key="'+key+'" maxlength="'+(isGeneral?1000:4000)+'" placeholder="'+escape(description)+'">'+escape(value)+'</textarea>';return '<div class="edit-field"><div class="field-label"><label for="edit-'+key+'">'+escape(label)+'</label><button type="button" class="under" data-reset="'+key+'">Reset</button></div>'+control+'</div>'}).join('');
  if(group==='Home'){
   const fees=document.createElement('button');
-  fees.className='under';fees.type='button';fees.textContent='Edit homepage prices ↗';
-  fees.onclick=()=>ui.enter('Fees',true);
+  fees.className='under';fees.type='button';fees.textContent='Edit course & admission fees →';
+  fees.onclick=()=>ui.enter('Fees','fields');
   $('#fields h2').after(fees);
  }
  const toggle=$<HTMLInputElement>('#admissionOpen');if(toggle)toggle.onchange=()=>{site.admissionOpen=toggle.checked;changed();push()};
@@ -628,7 +865,7 @@ async function editor(rev:number){
  const ui=bindStudio(root,openGroup,studio,groups);
  disposeStudio=()=>{
   ui.dispose();studio.dispose();window.removeEventListener('message',ready);
-  editorDirty=()=>false;window.onbeforeunload=null;disposeStudio=()=>{};
+  editorDirty=()=>false;disposeStudio=()=>{};
  };
  language.onchange=()=>{
   editLang=language.value;initial={};studio.refresh();
@@ -656,7 +893,7 @@ async function editor(rev:number){
  if(directPage!==null){
   const section=Object.keys(pageFor).find(key=>pageFor[key]===directPage);
   if(directLanguage==='hi'||directLanguage==='ur')language.value=editLang=directLanguage;
-  if(section)ui.enter(section);
+  if(section)ui.enter(section,'pick');
   directPage=null;
  }
  changed();
@@ -668,7 +905,7 @@ async function editor(rev:number){
    const message=(e as Error).message;
    const section=/WhatsApp/.test(message)?'Social':/fee|offer|regularSingle/i.test(message)?'Fees':/Limit|class time|availability/.test(message)?'Admissions':'';
    if(section){
-    ui.enter(section,true);
+    ui.enter(section,'fields');
     const id=section==='Social'?'edit-contact':/offer/.test(message)?'course-offerEnd':/admission fee/.test(message)?'course-admissionFee':/regularSingle/.test(message)?'course-regularSingle':/Limit/.test(message)?'course-'+message.split(' ').pop():'edit-singleFee';
     const bad=document.getElementById(id);const details=bad?.closest('details');if(details)details.open=true;bad?.focus();
    }
@@ -689,14 +926,16 @@ async function editor(rev:number){
    const value=v===true?'Open':v===false?'Closed':v?String(v).slice(0,70):'Restore original';
    return label+' — '+value;
   });
-  if(!await confirmAction({title:'Publish '+changes.length+(changes.length===1?' change?':' changes?'),message:summary.join('\n'),action:'Publish now'}))return;
+  const savedDraft=pendingVerification&&settingsSignature(pendingVerification)===expected?pendingVerification:undefined;
+  if(!savedDraft&&!await confirmAction({title:'Publish '+changes.length+(changes.length===1?' change?':' changes?'),message:summary.join('\n'),action:'Publish now'}))return;
   if(publishing||rev!==loadRevision||settingsSignature(site)!==expected)return;
-  busy(true);status('Saving to database…','dirty');let databaseSaved=false;
+  busy(true);status(savedDraft?'Verifying public website…':'Saving to database…','dirty');let databaseSaved=false;
   try{
-   const saved=await api<SiteSettings>('admin/settings','PUT',{...snapshot,expectedRevision:site.revision});if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
-   databaseSaved=true;site.revision=saved.revision;
+   const saved=savedDraft??await api<SiteSettings>('admin/settings','PUT',{...snapshot,expectedRevision:site.revision});
+   if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
+   databaseSaved=true;site.revision=saved.revision;pendingVerification=saved;
    const live=await api<SiteSettings&{ready:boolean}>('settings?v='+Date.now());if(!live.ready||settingsSignature(live)!==expected)throw Error('Saved, but the public site has not confirmed the update yet. Retry verification.');
-   signal('settings');if(rev!==loadRevision)return;site=saved;publishedSignature=expected;if(root.dataset.mode==='fields')draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
+   signal('settings');if(rev!==loadRevision)return;pendingVerification=undefined;site=saved;publishedSignature=expected;if(root.dataset.mode==='fields')draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
   }catch(e){if(rev!==loadRevision)return;status(databaseSaved?'Saved to database · public check pending. Retry.':(e as Error).message,'error')}
   finally{if(rev===loadRevision)busy(false)}
  };
@@ -730,8 +969,7 @@ async function editor(rev:number){
    if(reset)await api('admin/hero-image','DELETE');
    else{
     const f=new FormData();f.set('photo',await compress(file!),'hero.jpg');
-    const r=await fetch('/api/admin/hero-image',{method:'PUT',body:f});
-    if(!r.ok)throw Error((await r.json()).error||'Could not publish the photo.');
+    await api('admin/hero-image','PUT',f);
    }
    signal('image');
    if(rev!==loadRevision)return;
@@ -785,17 +1023,43 @@ async function courseManager(rev:number){
   save:(method,data)=>api('admin/courses',method,data),notify,confirm:confirmAction
  });
  editorDirty=manager.dirty;
- window.onbeforeunload=()=>editorDirty()?'Unsaved course':undefined;
  disposeStudio=()=>{
-  manager.dispose();editorDirty=()=>false;window.onbeforeunload=null;disposeStudio=()=>{};
+  manager.dispose();editorDirty=()=>false;disposeStudio=()=>{};
  };
 }
-async function load(){const rev=++loadRevision;try{$('#view').innerHTML=loader('Loading '+selected.toLowerCase()+'…');$('#message').textContent='';if(selected==='Overview')await overview(rev);else if(selected==='Students')await list(rev);else if(selected==='Payments')await payments(rev);else if(selected==='Courses')await courseManager(rev);else if(selected==='Website editor')await editor(rev);else await storage(rev)}catch(e){if(rev!==loadRevision)return;$('#view').innerHTML='<div class="panel"><h2>Unable to load data</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retry">Retry</button></div>';$('#retry').onclick=()=>void load()}}
+async function load(){window.clearTimeout(backupTick);const rev=++loadRevision;try{$('#view').innerHTML=loader('Loading '+selected.toLowerCase()+'…');$('#message').textContent='';if(selected==='Overview')await overview(rev);else if(selected==='Students')await list(rev);else if(selected==='Backup')await backupList(rev);else if(selected==='Payments')await payments(rev);else if(selected==='Courses')await courseManager(rev);else if(selected==='Website editor')await editor(rev);else await storage(rev)}catch(e){if(rev!==loadRevision)return;$('#view').innerHTML='<div class="panel"><h2>Unable to load data</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retry">Retry</button></div>';$('#retry').onclick=()=>void load()}}
 async function shell(){
+ editorHint(true);
  if(location.pathname.replace(/\/+$/,'')==='/admin/login'&&new URLSearchParams(location.search).get('next')==='chat'){
   location.replace('/admin/chat/');
   return;
  }
- editorHint(true);selected=pageFromLocation();history.replaceState(null,'',routeForPage(selected));frame();$('#view').innerHTML=loader('Connecting to your databases…');try{await api('admin/setup','POST')}catch(e){$('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';$('#retrySetup').onclick=()=>void shell();return}await load()}
-(async()=>{try{const h=await api<{ready:boolean;issues?:{name:string;message:string}[]}>('health');if(!h.ready){login('Setup needs attention. '+(h.issues||[]).map(i=>i.name+': '+i.message).join(' • '),false);return}try{await api('admin/settings');await shell()}catch{login()}}catch{login('Admin service is unavailable. Please try again.',false)}})();
-
+ selected=pageFromLocation();history.replaceState({index:historyIndex},'',routeForPage(selected));frame();
+ const rev=++loadRevision;
+ $('#view').innerHTML=loader('Connecting to your databases…');
+ try{await api('admin/setup','POST')}catch(e){
+  if(rev!==loadRevision)return;
+  $('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';
+  $('#retrySetup').onclick=()=>void shell();return;
+ }
+ if(rev===loadRevision)await load();
+}
+async function startAdmin(){
+ try{
+  const h=await api<{ready:boolean;issues?:{name:string;message:string}[]}>('health');
+  if(!h.ready){
+   login('Setup needs attention. '+(h.issues||[]).map(i=>i.name+': '+i.message).join(' • '),false);
+   return;
+  }
+  await api('admin/editor-access');
+  await shell();
+ }catch(e){
+  if(e instanceof SessionEnded){editorHint(false);login();return}
+  login('Admin service is unavailable. Please try again.',false);
+  const retry=document.createElement('button');
+  retry.className='btn secondary';retry.textContent='Try again';
+  retry.onclick=()=>{retry.disabled=true;void startAdmin()};
+  $('#message').after(retry);
+ }
+}
+void startAdmin();

@@ -195,6 +195,7 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
   previous={x,y,width:to.width,height:to.height}
   frame.classList.add('on');marked=card
  }
+ if(matchMedia('(hover:hover)').matches)mark(grid.querySelector('article:hover'))
  grid.addEventListener('pointerover',e=>{
   if(e.pointerType==='touch')return mark(null)
   const card=e.target.closest('article')

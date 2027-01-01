@@ -32,11 +32,3 @@ if(document.querySelector('#apply,#selectFeePlan')){
  if(root)new MutationObserver(paint).observe(root,{childList:true});
  document.addEventListener('course-dialog-ready',paint);
 }
-
-// A local hint avoids an extra request for students. Only an active owner session
-// can enable the shortcut. The admin route checks the session again.
-try{
- if(window===window.parent&&localStorage.getItem('admin-editor')==='1'){
-  void import('./owner-edit').catch(()=>{});
- }
-}catch{}

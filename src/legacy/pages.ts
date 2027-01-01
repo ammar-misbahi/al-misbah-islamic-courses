@@ -55,9 +55,9 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
    <div class="tag">${tr('Your teacher|آپ کے استاد|आपके उस्ताद')}</div>
    <h1 data-teacher-name>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی','मुफ़्ती मुहम्मद अम्मार मिस्बाही')}</h1>
    <div class="place">${icon('M19 10c0 4-7 12-7 12S5 14 5 10a7 7 0 0 1 14 0ZM14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0')}${tr('Mubarakpur, Azamgarh|مبارک پور، اعظم گڑھ|मुबारकपुर, आज़मगढ़')}</div>
-   <small>${tr('15 years of study at Al Jamiatul Ashrafia|الجامعۃ الاشرفیہ میں ۱۵ سال کی تعلیم|अल जामिअतुल अशरफ़िया में 15 साल की तालीम')}</small>
+   <small>${tr('15 years of study at Al Jamiatul Ashrafia (Ashrafiya)|الجامعۃ الاشرفیہ میں ۱۵ سال کی تعلیم|अल जामिअतुल अशरफ़िया में 15 साल की तालीम')}</small>
    <small>${tr('2 years of teaching experience|۲ سال کا تدریسی تجربہ|2 साल पढ़ाने का तजुर्बा')}</small>
-   <p class="teacher-intro">${tr('I studied Islamic law and Ifta. In my classes, you can ask the questions that come up in everyday life.|میں نے فقہ اور افتا کی تعلیم حاصل کی۔ کلاس میں آپ روزمرہ زندگی کے سوالات پوچھ سکتے ہیں۔|मैंने इस्लामी फ़िक़्ह और इफ़्ता पढ़ा है। क्लास में आप रोज़मर्रा की ज़िंदगी से जुड़े सवाल पूछ सकते हैं।')}</p><span data-bio-end></span>
+   <p class="teacher-intro">${tr('Maulana Ammar Misbahi studied Islamic law and Ifta. In his classes, you can ask questions about everyday life.|میں نے فقہ اور افتا کی تعلیم حاصل کی۔ کلاس میں آپ روزمرہ زندگی کے سوالات پوچھ سکتے ہیں۔|मैंने इस्लामी फ़िक़्ह और इफ़्ता पढ़ा है। क्लास में आप रोज़मर्रा की ज़िंदगी से जुड़े सवाल पूछ सकते हैं।')}</p><span data-bio-end></span>
    <div class="profile-actions">${link('chat','btn',icon('M21 11a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z')+tr('Ask me a question|سوال کریں|सवाल पूछें'))}<div class="share-tools" data-share></div></div>
   </div></div>
  </section>`
@@ -140,7 +140,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+lessons()+nextStep('schedule','See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
   schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+nextStep('fees','Review batch and fees|وقت اور فیس دیکھیں|बैच और फ़ीस देखें'),
   fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees(),
-  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+admissionPanel(),
+  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+(HAS_ADMISSION?admissionPanel():''),
   faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+faqSearch()+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
   join:()=>title(routes.join[1])+`<section class="wrap join-times">
    <p>${tr('Use the time you chose at admission.|داخلے کے وقت منتخب کردہ وقت پر آئیں۔|दाख़िले के वक़्त चुने गए समय पर आएँ।')}</p>

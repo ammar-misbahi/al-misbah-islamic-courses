@@ -24,6 +24,9 @@ export function pens(choose:(entry:Target)=>void){
  const spacing=document.createElement('style');
  spacing.textContent=`
  .pick-copy header{z-index:35}
+ .pick-copy header #mainNav:not(.expanded){column-gap:clamp(31px,3.2vw,55px)}
+ .pick-copy .hero .byline [data-teacher-link]{margin-inline-start:24px}
+ .pick-copy .hero .byline{margin-inline-end:24px}
  .pick-copy .fee-breakdown>div{padding-inline-end:29px}
  .pick-copy .hero .intro .limit,.pick-copy .hero .lead{padding-inline-end:10px}
  .pick-copy .returning small{margin-bottom:10px}

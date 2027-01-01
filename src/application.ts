@@ -5,7 +5,7 @@ import {applyPublicContent} from './public-content';
 import {defaults,feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
 import type {CountryCode} from 'libphonenumber-js';
 
-import {previewMode,startLiveSettings,type PublicConfig as Config} from './live-settings';
+import {previewMode,startLiveSettings,paymentLink,type PublicConfig as Config} from './live-settings';
 
 let country:CountryCode='IN',countryChosen=false;
 type FeePlan=typeof feePlans[number];const incoming=new URLSearchParams(location.search).get('batch') as FeePlan;
@@ -123,7 +123,7 @@ function updateState(){
   const fee=confirmation?.fee,savings=confirmation?.savings??0;$('#successFee')!.textContent=typeof fee==='number'?currency(fee):locale('Confirm with organiser','आयोजक से पुष्टि करें','منتظم سے تصدیق کریں');
   $('#savingCard')!.hidden=savings<=0;$('#savedAmount')!.textContent=currency(savings);
   const pay=$<HTMLAnchorElement>('#paymentWhatsApp')!;const text='Assalamu Alaikum, I have submitted my Al Misbah admission application. Application ID: '+registrationId+(confirmation?' | Batch: '+confirmation.batch:'')+'. Please share verified payment details and confirm my admission.';
-  pay.href='https://wa.me/'+(config?.contact?.replace('+','')||'916307133237')+'?text='+encodeURIComponent(text);
+  paymentLink(pay,config,text,refresh);
   const copy=$<HTMLButtonElement>('#copyId')!;copy.onclick=async()=>{try{await navigator.clipboard.writeText(registrationId);copy.textContent=locale('Copied!','कॉपी हो गया!','کاپی ہو گئی!')}catch{copy.textContent=locale('Select the ID above to copy','ऊपर से ID कॉपी करें','اوپر سے آئی ڈی کاپی کریں')}};
   if(!celebrated){celebrated=true;const layer=review.querySelector('.confetti-layer')!;const colors=['#d7ac5b','#2c9666','#f4db80','#72c5a2','#ffffff'];for(let i=0;i<32;i++){const piece=el('i','confetti-piece');piece.style.setProperty('--x',String(3+(i*37)%95)+'%');piece.style.setProperty('--delay',String((i%8)*65)+'ms');piece.style.setProperty('--spin',String((i%2?1:-1)*(180+i*17))+'deg');piece.style.setProperty('--color',colors[i%colors.length]);layer.append(piece)}setTimeout(()=>layer.replaceChildren(),2500)}return
  }
@@ -318,9 +318,9 @@ function enhance(){
  if('IntersectionObserver' in window){
    const observer=new IntersectionObserver(entries=>{
      if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();void loadPhone()}
-   },{rootMargin:'350px'});
+   },{rootMargin:'80px'});
    phoneObserver=observer;
-   observer.observe(form);
+   observer.observe(mobile);
  }else void loadPhone();
  form.addEventListener('focusin',()=>void loadPhone());
  mobile.addEventListener('input',()=>{void loadPhone();onPhoneInput()});
@@ -359,8 +359,8 @@ function enhance(){
   f.set('operationId',attemptId);f.set('photo',photo,'profile.jpg');const r=await fetch('/api/register',{method:'POST',body:f});const result=await r.json().catch(()=>({error:locale('Could not confirm the application. Check with the organiser before retrying.','आवेदन की पुष्टि नहीं हुई। दोबारा भेजने से पहले आयोजक से संपर्क करें।','درخواست کی تصدیق نہیں ہوئی۔ دوبارہ بھیجنے سے پہلے منتظم سے رابطہ کریں۔')}));if(r.status===409){
    form.dispatchEvent(new Event('account-check'));await refresh();submitting=false;updateState();
    if(config&&(version!==scheduleQuote(config)||fee!==feeAt(config,new Date(),plan()))){compare();return}
-  }if(r.status!==201||typeof result.id!=='string')throw Error(result.error||'Submission failed. Please retry.');registrationId=typeof result.studentCode==='string'?result.studentCode:result.id;const confirmedBatch=typeof result.batch==='string'?result.batch:String(f.get('batch'));const confirmedFee=typeof result.fee==='number'?result.fee:feeAt(config!,new Date(),confirmedBatch);confirmation={fee:confirmedFee,admissionFee:result.admissionFee,batch:confirmedBatch,savings:typeof result.savings==='number'?result.savings:savingsFor(confirmedBatch,confirmedFee)};lastPayload='';lastPhoto=undefined;clearPhoto();updateState();$('#review')?.focus();
-  try{sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,...confirmation,contact:config?.contact||'916307133237',lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));location.replace('/application-success/')}catch{/* Retain inline confirmation if session storage is unavailable. */}
+  }if(r.status!==201||typeof result.id!=='string')throw Error(result.error||'Submission failed. Please retry.');registrationId=typeof result.studentCode==='string'?result.studentCode:result.id;const confirmedBatch=typeof result.batch==='string'?result.batch:String(f.get('batch'));const confirmedFee=typeof result.fee==='number'?result.fee:feeAt(config!,new Date(),confirmedBatch);confirmation={fee:confirmedFee,admissionFee:result.admissionFee,batch:confirmedBatch,savings:typeof result.savings==='number'?result.savings:savingsFor(confirmedBatch,confirmedFee,config?.course)};lastPayload='';lastPhoto=undefined;clearPhoto();updateState();$('#review')?.focus();
+  try{sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,...confirmation,lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));location.replace('/application-success/')}catch{/* Retain inline confirmation if session storage is unavailable. */}
  }catch(e){submitting=false;updateState();const target=$('#applicationStatus');if(target)target.textContent=(e as Error).message}finally{submitting=false;const button=$<HTMLButtonElement>('#submitAdmission');if(button)button.disabled=processingPhoto()||previewMode||!config?.ready||!planAllowed()}
  };
  updateState();updatePlanPrice();updateFeeCard();
@@ -390,6 +390,8 @@ function receiveSettings(next?:Config){
 
 enhance();
 const refresh=startLiveSettings(receiveSettings);
+window.addEventListener('offline',()=>{if(registrationId)updateState()});
+window.addEventListener('online',()=>{if(registrationId)void refresh()});
 window.addEventListener('pageshow',()=>{if(config){enhance();updateState()}});
 const root=$('#app');
 if(root)new MutationObserver(()=>enhance()).observe(root,{childList:true});

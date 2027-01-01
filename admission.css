@@ -65,3 +65,5 @@
 .account-choice[aria-busy=true]:empty:before{width:min(100%,310px);height:1.6em;border-radius:6px}
 .photo-picker[aria-busy=true] .photo-status:before{width:110px;height:110px;border-radius:12px;margin:10px 0}
 @media(prefers-reduced-motion:reduce){.account-choice[aria-busy=true]:empty:before,.photo-picker[aria-busy=true] .photo-status:before{animation:none}}
+.success-pay[aria-disabled="true"],.success-pay[aria-busy="true"]{opacity:.65;cursor:wait}
+.success-panel .payment-help{display:block;margin-top:10px;text-decoration:underline}

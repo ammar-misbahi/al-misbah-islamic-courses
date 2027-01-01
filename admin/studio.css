@@ -189,7 +189,6 @@
  @keyframes sheetIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 }
 
-.shell:has(.studio)>.sidebar{display:none}
 .studio{z-index:9}
 .studio .preview-toolbar:has(#pageSettings[hidden]){justify-content:flex-end}
 .studio #languageSlot{display:block;margin:0}
@@ -200,8 +199,8 @@
 .studio .text-studio :is(select,input){font-size:16px}
 .studio .preview-toolbar #textList{width:100%;padding:8px 4px}
 .studio .preview-toolbar:has(.studio-sheet[open]){z-index:auto}
-@media(min-width:1001px){.studio .editor-layout .preview-panel #sitePreview.mobile{max-width:390px;margin-inline:auto}}
 @media(max-width:1000px){
+ .shell:has(.studio)>.sidebar{display:none}
  #mobilePreview{display:none}
  .studio[data-mode=preview] .preview-toolbar:has(#pageSettings[hidden]){padding:0;border:none}
 }
@@ -218,12 +217,44 @@
  .section-list{row-gap:18px}
 }
 @media(min-width:1001px){
- .studio-head,.page-tools,.studio .studio-top,.studio .preview-toolbar{padding-inline:max(32px,calc((100% - 1060px)/2))}
+ /* Keep the editor in the dashboard grid. Each column scrolls independently. */
+ .shell:has(.studio)>.main{padding:0;margin:0;max-width:none}
+ .main:has(.studio) #message:empty{display:none}
+ .main:has(.studio) #message:not(:empty){position:fixed;bottom:12px;right:24px;z-index:10;padding:12px 20px;background:white;border-radius:12px;box-shadow:0 3px 20px #103e3126}
+ .shell .studio{
+  position:relative;inset:auto;height:100dvh;
+  --gutter:max(clamp(24px,2.6vw,52px),calc((100% - 1440px)/2));
+ }
+ #adminMenu{display:none}
+ .studio-head,.page-tools,.studio .studio-top,.studio .preview-toolbar{padding-inline:var(--gutter)}
+ .studio-head{background:white;border-bottom:1px solid var(--border);padding-block:clamp(12px,1.8vh,20px)}
+ #view .studio-head h1{font:700 clamp(28px,2.2vw,34px)/1.2 Georgia,serif;color:var(--ink)}
+ #languageSlot #editLang{background:#f8faf8;color:var(--ink);border-color:#cbdad3;padding-inline:12px;cursor:pointer}
+ .studio[data-mode=settings] .section-index{padding-inline:var(--gutter)}
+ .studio .section-index>*{width:100%;max-width:none}
+ .section-finder h2{font-size:clamp(24px,1.8vw,30px)}
+ .section-search{max-width:380px}
+ .section-list{gap:clamp(20px,2vw,34px)}
+ .section-group h3{font-size:18px;margin-bottom:12px}
+ .section-rows{box-shadow:0 3px 16px #103e3107}
+ .section-list button{
+  --pad:clamp(14px,1.3vw,24px);--size:clamp(42px,5.2vh,56px);
+  min-height:clamp(64px,8vh,88px);padding-inline:var(--pad);gap:16px;font-size:clamp(17px,1.24vw,20px);font-weight:550
+ }
+ .section-list button:not([hidden])~button:before{inset-inline:calc(var(--pad) + var(--size) + 16px) var(--pad)}
+ .section-icon{width:var(--size);height:var(--size);border-radius:14px}
+ .section-icon svg{width:56%;height:56%}
+ .section-list button>svg{width:21px;height:21px}
+ .studio .edit-panel>*{max-width:840px}
+ .studio .hero-editor img{width:100%;max-height:clamp(320px,50vh,560px)}
+ .studio #fields label,.studio .hero-editor label,.studio .hero-editor .toolbar button{font-size:17px}
+ #sectionTitle{font-size:20px}
  .section-back span{display:inline;font-weight:600;font-size:15px}
  .page-tools h2{text-align:center}
  .studio .studio-top>a.btn{display:flex;flex:none}
  .studio .studio-top .editor-state{flex:1}
- .studio-sheet[open]{margin-block:auto;inset:0;border-radius:20px;height:max-content}
+ .studio-sheet[open]{margin-block:auto;inset:0 0 0 var(--sidebar-width);border-radius:20px;height:max-content;width:min(640px,100%);padding:22px 26px}
+ .studio .editor-layout .preview-panel #sitePreview.mobile{max-width:390px;margin-inline:auto}
  .studio .preview-panel:has(#sitePreview.mobile){background:#e3ece6}
 }
 

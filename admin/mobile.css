@@ -106,3 +106,28 @@
  .class-summary strong { font-size:18px }
  .task-tiles button { font-size:15px }
 }
+
+/* shared-sidebar */
+/* Shared by the dashboard and the separate Socket.IO inbox. */
+.admin-chat>.sidebar{display:none}
+@media(min-width:1001px){
+ .admin-chat:has(>.sidebar){display:grid;grid-template-columns:230px minmax(0,1fr)}
+ .admin-chat:has(>.sidebar) #chat{width:100%;max-width:1600px;padding:clamp(18px,2vw,32px)}
+ .admin-chat:has(>.sidebar) #chat>header{display:none}
+ :is(.shell,.admin-chat)>.sidebar{
+  display:flex;flex-direction:column;align-self:start;gap:24px;background:#0c392f;color:#f7f5e9;
+  padding:25px 17px;height:100dvh;overflow-y:auto;overscroll-behavior:contain;font:14px/1.35 system-ui,sans-serif
+ }
+ .admin-chat>.sidebar .account-menu{display:none}
+ .admin-chat>.sidebar .brand{font:700 26px/1 Georgia,serif;color:inherit;gap:12px}
+ .admin-chat>.sidebar .brand img{width:42px;height:42px;padding:5px;border-radius:10px;background:#fcfaf4}
+ .admin-chat>.sidebar .brand small{color:#e2c383;font:700 10px/1.5 "Segoe UI",sans-serif;letter-spacing:.18em}
+ .admin-chat>.sidebar .nav{display:grid;gap:6px}
+ :is(.shell,.admin-chat)>.sidebar .nav :is(button,a){display:flex;align-items:center;min-height:45px;padding:12px 14px;color:#c6d9d1;font:550 15px/1.35 system-ui,sans-serif;text-align:left;text-decoration:none;border-radius:8px}
+ :is(.shell,.admin-chat)>.sidebar .nav :is(button,a):hover{background:#ffffff17}
+ :is(.shell,.admin-chat)>.sidebar .nav [aria-current=page]{background:#dcf2e4;color:#123f36;font-weight:700}
+ .admin-chat>.sidebar .sidebar-actions{display:grid;gap:12px;margin-top:auto}
+ .admin-chat>.sidebar .sidebar-actions a{font-size:13px;text-decoration:none;color:#eed29d}
+ .admin-chat>.sidebar #logout{background:white;color:#103e31;font-size:16px}
+}
+/* end-shared */

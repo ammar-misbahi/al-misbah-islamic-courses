@@ -23,10 +23,11 @@ The admin panel supports searching and filtering, reviewing admissions, status e
 `npm ci`
 `npm run build`
 `npm run check`
-`npx tsc -p tsconfig.browser.json`
-`node scripts/auth-test.mjs` (local in-memory session integration test)
+`npm run check:worker` builds the site and bundles the Worker locally with Wrangler dry run.
+
+Keep browser and database QA outside the repository. Use synthetic records, single-session admissions on `/admission/` and a fresh browser to check the home page script budget of 35,000 gzip bytes before interaction.
 `npm run dev`
-Local-only: create .dev.vars from .env.example with real test credentials; .dev.vars is ignored. Use non-production databases for tests.
+For local development, create .dev.vars from .env.example with real test credentials. Git ignores .dev.vars. Use non-production databases for tests.
 
 ## Observability
 Wrangler enables Workers Logs and Traces (100% logs, 10% traces); query string redaction is enabled. Application logs exclude credentials and student details. Inspect Cloudflare Workers > Observability or use `npx wrangler tail` with an authorized session. Free plan quotas still apply.
@@ -47,3 +48,12 @@ The student sign-in page is `/chat/`. The teacher opens `/admin/chat/` with the 
 Use a Google OAuth web client. Register the exact HTTPS origins used by students, including each active www or apex origin. Set the Worker variable `GOOGLE_CLIENT_ID` to that web client ID. No Google client secret is needed. Keep the same origin throughout a session. The existing database and owner settings must be configured. The `CHAT` Durable Object binding and SQLite migration are in `wrangler.jsonc`. Socket.IO uses WebSocket transport only at `/api/chat/socket/`. The inbox displays the latest 150 messages per conversation. Student sign-in lasts up to seven days. Signing out revokes the session and disconnects its sockets.
 
 Before launch the teacher should confirm retention and deletion procedures for applications and chat records. Deleting an application does not erase the independent conversation. Confirm the regular and promotional fees, session times, meaning of Both, refund terms and class invites. QR payments and settlement remain private on WhatsApp.
+
+## Admission recovery
+Retries reuse the same submission ID and photo. The Worker needs permission to add two columns to student_photos on first use. Its scheduled task runs every six hours and reconciles up to 50 pending uploads older than 24 hours against MongoDB. The Storage page also runs this check. Keep the scheduled trigger enabled and check its logs for failures. Older photos with no pending marker are excluded from automatic removal.
+
+## Deleted applications
+
+Use Students → Delete application → Move to Backup. Recover records from Backup or the phone menu under More → Student backup. A deleted record releases the seat, is hidden from accounts and exports, and remains restorable until the same local time in India three calendar months later. For shorter months the deadline falls on the last day. Returning approved students need an available seat. When the seat cannot be confirmed, the teacher can restore the student as pending.
+
+Keep the six-hour Worker schedule enabled. Recovery closes at the exact deadline. Each scheduled run purges up to 50 expired applications in deadline order and queues version-checked deletion of their PostgreSQL photos. A database outage or backlog can delay physical removal. Check scheduled execution failures and the Storage cleanup queue. The MongoDB deployment must support transactions. Paid, voided and finalized records keep only the name and financial figures in payment_history. Contact details, references, notes, application identifiers and photos are excluded. Chat, signed-in user accounts and files exported by the teacher have separate lifecycles.

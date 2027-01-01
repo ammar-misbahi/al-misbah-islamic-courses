@@ -9,3 +9,5 @@ h1{margin-top:22px}
 .primary,.back,.copy{min-height:44px}
 .back{display:inline-flex;align-items:center;margin-top:8px}
 @media(max-width:400px){body{padding:14px}.details{padding:10px}.details>div{flex-wrap:wrap}}
+.primary[aria-disabled="true"],.primary[aria-busy="true"]{opacity:.65;cursor:wait}
+.payment-help.back{display:flex;justify-content:center}

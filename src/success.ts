@@ -1,8 +1,9 @@
-import {startLiveSettings,previewMode} from './live-settings';
+import {startLiveSettings,previewMode,paymentLink,type PublicConfig} from './live-settings';
 import {SUCCESS_STORAGE} from './shared';
-type Confirmation={id:string;fee:number;admissionFee?:number;savings:number;batch:string;contact:string;lang:string;dark:boolean};
+type Confirmation={id:string;fee:number;admissionFee?:number;savings:number;batch:string;lang:string;dark:boolean};
 let data:Confirmation|undefined;
-if(previewMode)data={id:'—',fee:0,savings:0,batch:'Morning',contact:'',dark:false,lang:new URLSearchParams(location.search).get('lang')||'en'};
+let syncPayment:(site?:PublicConfig)=>void=()=>{};
+if(previewMode)data={id:'—',fee:0,savings:0,batch:'Morning',dark:false,lang:new URLSearchParams(location.search).get('lang')||'en'};
 else try{const value=JSON.parse(sessionStorage.getItem(SUCCESS_STORAGE)||'null');if(value&&typeof value.id==='string'&&typeof value.fee==='number'&&Number.isFinite(value.fee)&&value.fee>=0&&Number.isFinite(value.savings)&&value.savings>=0&&typeof value.batch==='string')data=value}catch{}
 const receipt=document.querySelector<HTMLElement>('#receipt')!,missing=document.querySelector<HTMLElement>('#missing')!;
 if(!data){
@@ -10,7 +11,7 @@ if(!data){
  const help=document.createElement('a');help.href='/contact/';help.className='primary';
  help.textContent='Already applied? Ask the teacher for help';missing.prepend(help);
 }else{
- const {id,fee,savings,batch,contact,lang,dark}=data;
+ const {id,fee,savings,batch,lang,dark}=data;
  document.documentElement.lang=['en','hi','ur'].includes(lang)?lang:'en';document.documentElement.dir=lang==='ur'?'rtl':'ltr';document.documentElement.classList.toggle('dark',!!dark);
  const t=(en:string,hi:string,ur:string)=>lang==='hi'?hi:lang==='ur'?ur:en;
  const currency=(n:number)=>'₹'+n.toLocaleString('en-IN');
@@ -31,7 +32,10 @@ if(!data){
  }
  details.append(row(t('Total fee','कुल फीस','کل فیس'),currency(fee)),row(t('Payment','पेमेंट','ادائیگی'),t('Pending','बाकी है','باقی ہے'),'pending'));receipt.append(details);
  receipt.append(el('p','',t('Contact Al Misbah on WhatsApp for verified payment details. Admission will be confirmed after payment verification.','सही पेमेंट जानकारी के लिए WhatsApp करें। पेमेंट की पुष्टि के बाद दाख़िला कन्फर्म होगा।','تصدیق شدہ ادائیگی کی تفصیل کے لیے واٹس ایپ کریں۔ ادائیگی کی تصدیق کے بعد داخلہ ہوگا۔')));
- const pay=el('a','primary',t('Request the payment QR on WhatsApp','WhatsApp पर QR माँगें','واٹس ایپ پر کیو آر مانگیں')) as HTMLAnchorElement;const number=String(contact||'').replace(/\D/g,'');pay.href='https://wa.me/'+(/^\d{8,15}$/.test(number)?number:'916307133237')+'?text='+encodeURIComponent('Assalamu Alaikum. My Al Misbah student ID is '+id+' | Batch: '+batch+'. Please confirm the next step.');pay.target='_blank';pay.rel='noopener noreferrer';const back=el('a','back',t('Return to website','वेबसाइट पर लौटें','ویب سائٹ پر واپس جائیں')) as HTMLAnchorElement;back.href='/';const save=el('button','copy',t('Save acknowledgement','आवेदन की प्रति सेव करें','درخواست کی نقل محفوظ کریں'));
+ const pay=el('a','primary',t('Request the payment QR on WhatsApp','WhatsApp पर QR माँगें','واٹس ایپ پر کیو آر مانگیں')) as HTMLAnchorElement;
+ syncPayment=site=>paymentLink(pay,site,'Assalamu Alaikum. My Al Misbah student ID is '+id+' | Batch: '+batch+'. Please confirm the next step.',refresh);
+ pay.rel='noopener noreferrer';
+ const back=el('a','back',t('Return to website','वेबसाइट पर लौटें','ویب سائٹ پر واپس جائیں')) as HTMLAnchorElement;back.href='/';const save=el('button','copy',t('Save acknowledgement','आवेदन की प्रति सेव करें','درخواست کی نقل محفوظ کریں'));
  save.onclick=()=>{
   const text=[t('Application received · awaiting confirmation','आवेदन मिला · पुष्टि बाकी','درخواست موصول · تصدیق باقی'),id,batchLabel,...parts,t('Total fee','कुल फीस','کل فیس')+' '+currency(fee)].join('\n');
   const file=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
@@ -42,4 +46,7 @@ if(!data){
  another.href='/admission/';receipt.append(pay,save,another,back);receipt.hidden=false;setTimeout(()=>confetti.remove(),2600)
 }
 
-startLiveSettings(()=>{});
+const refresh=startLiveSettings(syncPayment);
+syncPayment();
+window.addEventListener('offline',()=>syncPayment());
+window.addEventListener('online',()=>void refresh());

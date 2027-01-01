@@ -192,14 +192,14 @@ export function bindStudio(root:HTMLElement,open:(group:string)=>void,studio:{sh
    panel.scrollTop=0;
   }else studio.show(pageFor[section],next==='pick');
  }
- function enter(key:string,fields=false){
+ function enter(key:string,initial:'preview'|'fields'|'pick'='preview'){
   if(!order.includes(key))return;
   if(!section)indexTop=index.scrollTop;
   section=key;root.dataset.section=key;
   get('#sectionTitle').textContent=labels[key];
   get('#pageSettings').hidden=!groups.includes(key)&&key!=='Photo';
   get('#pageSettings').textContent=key==='Photo'?'Photo controls':'Page settings';
-  mode(fields||key==='Photo'?'fields':'preview');
+  mode(key==='Photo'?'fields':initial);
   get('.section-back').focus({preventScroll:true});
  }
  function back(){
