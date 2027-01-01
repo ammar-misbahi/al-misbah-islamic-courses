@@ -1,7 +1,7 @@
 import {bindStudio,studioLayout,labels,organiseFields,pageFor} from './studio-layout';
 import {textStudio} from './text-studio';
 import {courseControls} from './course-controls';
-import {slots} from './course';
+import {available,slots} from './course';
 import {editableSections,feeQuote,legacyFee,validatedSettings,settingsSignature,normalizeFeeInput,received,due,studentCode,paymentState,financeLocked,canFinalize,MONGO_FREE_REFERENCE_BYTES,NEON_FREE_REFERENCE_BYTES,MAX_STORAGE,storageUsage,type StorageMetrics,type Finance,type SiteSettings} from './shared';
 import {compress} from './photo';
 type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
@@ -47,7 +47,7 @@ document.addEventListener('click',confirmDialogExit,true);
 function canLeaveEditor(){
  if(signingOut)return false;
  if(dirtyDialog())return window.confirm('Discard unsaved changes and leave this page?');
- return !editorDirty()||window.confirm(selected==='Courses'?'Leave Courses and discard unsaved changes?':'Leave the editor and discard unpublished changes?');
+ return !editorDirty()||window.confirm(selected==='Courses'?'Leave Courses and discard unsaved changes?':'Leave the editor? Unsaved edits will be lost and any pending public check will stop.');
 }
 window.addEventListener('beforeunload',event=>{
  if(!signingOut&&(editorDirty()||dirtyDialog())){event.preventDefault();event.returnValue=true}
@@ -135,7 +135,7 @@ async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{
   throw new SessionEnded();
  }
  const a=await r.json().catch(()=>null);
- if(r.status===409&&a?.reviewRequired===true)throw new RestoreNeedsReview(a.error);
+ if(r.status===409&&a?.reviewRequired===true)throw new NeedsReview(a.error);
  if(a===null||!r.ok)throw Error(a?.error||'Service unavailable');
  if(route==='admin/editor-access'&&a.ok===true)ownerClock.sync(a);
  if(route==='admin/editor-access'&&a.ok!==true){
@@ -312,19 +312,19 @@ function studentReview(d:HTMLDialogElement,s:Student){
  };
  const resolve=review.querySelector<HTMLButtonElement>('#resolveCorrection');
  if(resolve)resolve.onclick=()=>void change({correctionReason:''},'Correction resolved.');
- const chooseSlot=!slots.some(slot=>slot===s.batch);
+ const currentSlot=slots.find(slot=>slot===s.batch);
  const assignment=document.createElement('label');
  assignment.textContent='Confirm one session';
  const assigned=document.createElement('select');assigned.id='assignedBatch';
- assigned.add(new Option('Choose a session',''));
- for(const slot of slots)assigned.add(new Option(slot,slot));
+ if(!currentSlot)assigned.add(new Option('Choose a session',''));
+ for(const slot of slots)assigned.add(new Option(slot,slot,false,slot===currentSlot));
  assignment.append(assigned);status.closest('label')!.after(assignment);
  const syncDecision=()=>{
   const approving=status.value==='approved'&&s.status!=='approved';
   const guardianMissing=approving&&isMinor&&!s.guardianConfirmed;
   const correctionPending=approving&&!!s.correctionReason;
-  assignment.hidden=!approving||!chooseSlot;
-  const needsSlot=!assignment.hidden&&!assigned.value;
+  assignment.hidden=!approving;
+  const needsSlot=approving&&(!assigned.value||assigned.selectedOptions[0]?.disabled);
   const blocked=guardianMissing||correctionPending||needsSlot;
   const exception=approving&&(s.fee===undefined||due(s)>0);
   const rejecting=status.value==='rejected';
@@ -333,9 +333,25 @@ function studentReview(d:HTMLDialogElement,s:Student){
   reason.required=rejecting||exception;
   reason.setCustomValidity('');
   reason.placeholder=exception?'Explain the fee exception':'Required for corrections and rejection';
-  review.querySelector('#decisionHelp')!.textContent=guardianMissing?'Guardian confirmation is required before approval.':correctionPending?'Resolve the requested correction before approving.':needsSlot?'Choose one session to approve this student.':exception?'Record payment first or document why you are approving with an outstanding fee. No payment will be recorded.':rejecting?'Explain the rejection and verify any settlement with the family.':'';
+  review.querySelector('#decisionHelp')!.textContent=guardianMissing?'Guardian confirmation is required before approval.':correctionPending?'Resolve the requested correction before approving.':needsSlot?'Choose an available session to approve this student.':exception?'Record payment first or document why you are approving with an outstanding fee. No payment will be recorded.':rejecting?'Explain the rejection and verify any settlement with the family.':'';
  };
- assigned.onchange=syncDecision;status.onchange=syncDecision;reason.oninput=()=>reason.setCustomValidity('');syncDecision();
+ // This preview is optional. The approval request checks capacity again under the seat lock.
+ let availabilityCheck=0;
+ status.onchange=async()=>{
+  const check=++availabilityCheck;
+  assigned.value=currentSlot||'';
+  for(const option of assigned.options)if(option.value){option.disabled=false;option.text=option.value}
+  syncDecision();
+  if(assignment.hidden)return;
+  const live=await api<{ready:boolean;activeCourse?:SiteSettings['course']}>('settings').catch(()=>null);
+  if(!live?.ready||!live.activeCourse||check!==availabilityCheck||!d.open||d.inert)return;
+  for(const option of assigned.options){
+   if(!option.value||available(live.activeCourse,option.value))continue;
+   option.disabled=true;option.text=option.value+' (unavailable)';
+  }
+  syncDecision();
+ };
+ assigned.onchange=syncDecision;reason.oninput=()=>reason.setCustomValidity('');syncDecision();
  const field=panel.querySelector<HTMLSelectElement>('#correctField')!;
  const value=panel.querySelector<HTMLInputElement>('#correctValue')!;
  const fill=()=>{value.value=String(s[field.value as keyof Student]||'')};
@@ -350,7 +366,7 @@ function studentReview(d:HTMLDialogElement,s:Student){
  };
 }
 type BackupItem=Pick<Student,'_id'|'student'|'studentCode'|'status'|'batch'|'updatedAt'>&{archivedAt:string;purgeAt:string};
-class RestoreNeedsReview extends Error {}
+class NeedsReview extends Error {}
 let backupQuery='',backupPage=1;
 const backupIcon='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg>';
 const backupDate=(value:string)=>new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'})+' IST';
@@ -455,8 +471,8 @@ async function backupList(rev:number){
    const restore=(pending=false)=>api<{status:string}>('admin/backups/'+item._id+'/restore','POST',{ifMatch:item.updatedAt,pending});
    try{
     const result=await restore().catch(async error=>{
-     if(!(error instanceof RestoreNeedsReview)||rev!==loadRevision)throw error;
-     const yes=await confirmAction({title:'Restore for review?',message:error.message+' Restore as pending without reserving a seat?',action:'Restore as pending'});
+     if(!(error instanceof NeedsReview)||rev!==loadRevision)throw error;
+     const yes=await confirmAction({title:'Restore for review?',message:error.message+' Restore as pending without reserving a seat? You can choose an available session in Students when approving.',action:'Restore as pending'});
      if(yes&&rev===loadRevision)return restore(true);
     });
     if(!result||rev!==loadRevision)return;
@@ -473,7 +489,23 @@ async function backupList(rev:number){
 function profile(s:Student){const d=document.createElement('dialog');d.innerHTML='<button class="close" aria-label="Close">×</button><h2>'+escape(s.student)+'</h2><div class="profile"><div><img class="student-photo" alt="Student profile" src="/api/admin/students/'+s._id+'/photo"><p><a class="btn secondary" href="/api/admin/students/'+s._id+'/photo?download=1">Download photo</a></p></div><dl>'+Object.entries({ID:ref(s),Age:s.age,Guardian:s.guardian,WhatsApp:s.mobile,Email:s.email,City:s.city,Education:s.education,Language:s.language,Batch:s.batch,Consent:s.consent?'Yes':'No','Guardian consent':s.guardianConsent?'Yes':'No',Applied:new Date(s.createdAt).toLocaleString('en-IN')}).map(([k,v])=>'<dt>'+escape(k)+'</dt><dd>'+escape(v||'—')+'</dd>').join('')+'</dl></div><hr><label>Application status<select id="changeStatus">'+['pending','approved','rejected'].map(st=>'<option '+(st===s.status?'selected':'')+'>'+st+'</option>').join('')+'</select></label><p class="message" role="status"></p><button class="btn" id="saveStatus">Save status</button> <button class="btn secondary" id="financeStudent">Fee, discount & payments</button> <button class="btn secondary" id="deleteStudent">Delete application</button>';document.body.append(d);attachShortcuts(d,s);studentReview(d,s);d.querySelector<HTMLButtonElement>('.close')!.onclick=()=>d.close();d.onclose=()=>d.remove();d.showModal();d.querySelector<HTMLButtonElement>('#financeStudent')!.onclick=()=>{d.close();void financeProfile(s)};d.querySelector<HTMLButtonElement>('#deleteStudent')!.onclick=()=>void moveToBackup(d,s);d.querySelector<HTMLButtonElement>('#saveStatus')!.onclick=async()=>{const b=d.querySelector<HTMLButtonElement>('#saveStatus')!;
  const reason=d.querySelector<HTMLInputElement>('#reason')!;
  if(reason.required&&!reason.value.trim()){reason.setCustomValidity('Enter the reason for this decision.');reason.reportValidity();return}
- b.disabled=true;try{await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,reason:d.querySelector<HTMLInputElement>('#reason')!.value,settled:d.querySelector<HTMLInputElement>('#settled')!.checked,assignedBatch:d.querySelector<HTMLSelectElement>('#assignedBatch')?.value,status:d.querySelector<HTMLSelectElement>('#changeStatus')!.value})}catch(e){d.querySelector('.message')!.textContent=(e as Error).message;b.disabled=false;return}d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify('Admission status saved.')}}
+ const next=d.querySelector<HTMLSelectElement>('#changeStatus')!.value;
+ const selectedSlot=d.querySelector<HTMLSelectElement>('#assignedBatch')!.value;
+ const assignedBatch=next==='approved'&&s.status!=='approved'&&selectedSlot&&selectedSlot!==s.batch?selectedSlot:undefined;
+ if(assignedBatch&&slots.some(slot=>slot===s.batch)){
+  const yes=await confirmAction({title:'Change session and approve?',message:'Confirm that '+(s.age==='Under 18'?'the guardian':'the student')+' agreed to move from '+s.batch+' to '+assignedBatch+'. Fees and receipts will stay unchanged.',action:'Approve '+assignedBatch});
+  if(!yes||!d.open||b.disabled)return;
+ }
+ b.disabled=true;d.inert=true;
+ try{
+  await api('admin/students/'+s._id,'PATCH',{ifMatch:s.updatedAt,reason:reason.value,settled:d.querySelector<HTMLInputElement>('#settled')!.checked,assignedBatch,status:next});
+ }catch(e){
+  d.inert=false;b.disabled=false;
+  const message=d.querySelector('.message')!;message.textContent=(e as Error).message;message.scrollIntoView({block:'nearest'});
+  return;
+ }
+ d.close();page=1;q='';status='';batchFilter='';await navigate('Students');notify('Admission status saved.')
+}}
 async function financeProfile(s:Student,successMessage=""){
  const initialRevision=loadRevision;
  let site:SiteSettings;
@@ -550,7 +582,26 @@ async function financeProfile(s:Student,successMessage=""){
   if((v.action==='price'?savePrice:v.action==='receipt'?saveReceipt:v.action==='finalize'?finalize:voidButtons[0])?.disabled)return;
   const controls=Array.from(d.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLButtonElement>('button:not(.close),input,select')),old=controls.map(b=>b.disabled);
   controls.forEach(b=>b.disabled=true);
-  try{await api('admin/students/'+s._id+'/finance','PATCH',{...v,ifMatch:s.updatedAt})}catch(e){if(d.isConnected){const message=d.querySelector('.message')!;message.classList.remove('success-message');message.textContent=(e as Error).message;message.scrollIntoView({block:'nearest'});controls.forEach((b,i)=>b.disabled=old[i])}else notify((e as Error).message,true);return}
+  const send=(reviewedHistory=false)=>api('admin/students/'+s._id+'/finance','PATCH',{...v,ifMatch:s.updatedAt,...(reviewedHistory?{reviewedHistory:true}:{})});
+  const unlock=()=>controls.forEach((b,i)=>b.disabled=old[i]);
+  try{
+   try{await send()}catch(e){
+    if(!(e instanceof NeedsReview)||v.action!=='receipt'||!d.open||initialRevision!==loadRevision)throw e;
+    const confirmed=await confirmAction({title:'Is this a separate payment?',
+     message:e.message+' Check the original transaction before adding '+money(Number(v.amount))+' for '+s.student+' on '+v.date+'.',
+     action:'Record separate payment',danger:true});
+    if(!d.open||initialRevision!==loadRevision)return;
+    if(!confirmed){unlock();return}
+    await send(true);
+   }
+  }catch(e){
+   if(d.isConnected){
+    const message=d.querySelector('.message')!;
+    message.classList.remove('success-message');message.textContent=(e as Error).message;
+    message.scrollIntoView({block:'nearest'});unlock();
+   }else notify((e as Error).message,true);
+   return;
+  }
   if(!d.isConnected||!d.open||initialRevision!==loadRevision)return;
   d.close();
   if(v.action==='finalize'){await navigate('Payments');notify('Payment finalized and locked.');return}
@@ -778,7 +829,9 @@ async function editor(rev:number){
  const groups=['Home','About','Schedule','Curriculum','Fees','Admissions','FAQ','Social'];
  let group='Home',editLang='en';let initial:Record<string,string>={};const baseFields=[...general,...editableSections];
  const translated=baseFields.filter(([k])=>!['singleFee','fee','contact'].includes(k));
- const all=[...baseFields,...['hi','ur'].flatMap(lang=>translated.map(([key,group,label])=>[lang+'.'+key,group,(lang==='hi'?'Hindi':'Urdu')+' · '+label]))];let publishing=false;let publishedSignature=settingsSignature(site);
+ const all=[...baseFields,...['hi','ur'].flatMap(lang=>translated.map(([key,group,label])=>[lang+'.'+key,group,(lang==='hi'?'Hindi':'Urdu')+' · '+label]))];let publishing=false;
+ // Each successful write becomes the baseline for future edits, even when the public check fails.
+ let savedSignature=settingsSignature(site),pendingVerification:SiteSettings|undefined;
  $('#view').innerHTML=studioLayout();
  const root=$('.studio');
  const pub=$<HTMLButtonElement>('#publish');
@@ -821,10 +874,15 @@ async function editor(rev:number){
   pub.textContent=retrying()?(publishing?'Verifying…':'Retry verification'):(publishing?'Publishing…':'Publish');
  };
  const signal=(type:'settings'|'image')=>{const data={type,at:Date.now()};try{const channel=new BroadcastChannel('almisbah-public-update');channel.postMessage(data);channel.close()}catch{}try{localStorage.setItem('almisbah-public-update',JSON.stringify(data))}catch{}};
- editorDirty=()=>{if(rev!==loadRevision)return false;try{return !!photo.files?.length||settingsSignature(site)!==publishedSignature}catch{return true}};
- let pendingVerification:SiteSettings|undefined;
- const retrying=()=>{try{return !!pendingVerification&&settingsSignature(pendingVerification)===settingsSignature(site)}catch{return false}};
- const changed=()=>{let dirty=true;try{dirty=settingsSignature(site)!==publishedSignature}catch{}status(dirty?'Unpublished changes':'No changes',dirty?'dirty':'')};
+ const hasEdits=()=>{try{return settingsSignature(site)!==savedSignature}catch{return true}};
+ const retrying=()=>!!pendingVerification&&!hasEdits();
+ editorDirty=()=>rev===loadRevision&&(!!photo.files?.length||!!pendingVerification||hasEdits());
+ const pendingMessage='Saved to database · public check pending. Retry.';
+ const changed=()=>{
+  if(hasEdits())status('Unpublished changes','dirty');
+  else if(pendingVerification)status(pendingMessage,'error');
+  else status('No changes');
+ };
  const busy=(value:boolean)=>{
   publishing=value;root.inert=value;
   pub.disabled=value||!$('#editState').matches('.dirty,.error');
@@ -912,11 +970,12 @@ async function editor(rev:number){
    status(message,'error');return;
   }
   const expected=settingsSignature(snapshot);
-  const before=JSON.parse(publishedSignature),after=JSON.parse(expected);
+  const savedDraft=expected===savedSignature?pendingVerification:undefined;
+  const before=JSON.parse(savedSignature),after=JSON.parse(expected);
   const fields=(v:SiteSettings)=>({...v,...v.copy,...v.course,copy:undefined,course:undefined}) as Record<string,unknown>;
   const previous=fields(before),draft=fields(after);
   const changes=[...new Set([...Object.keys(previous),...Object.keys(draft)])].filter(k=>previous[k]!==draft[k]);
-  if(!changes.length){changed();return}
+  if(!changes.length&&!savedDraft){changed();return}
   const names:Record<string,string>={morningTime:'Morning class',nightTime:'Night class',admissionFee:'Admission fee',regularSingle:'Regular fee',mode:'Availability',admissionOpen:'Admissions',morningLimit:'Morning seats',nightLimit:'Night seats',offerStart:'Offer start',offerEnd:'Offer end'};
   const summary=changes.map(key=>{
    const [,lang,slug]=key.split('.');
@@ -926,17 +985,16 @@ async function editor(rev:number){
    const value=v===true?'Open':v===false?'Closed':v?String(v).slice(0,70):'Restore original';
    return label+' — '+value;
   });
-  const savedDraft=pendingVerification&&settingsSignature(pendingVerification)===expected?pendingVerification:undefined;
   if(!savedDraft&&!await confirmAction({title:'Publish '+changes.length+(changes.length===1?' change?':' changes?'),message:summary.join('\n'),action:'Publish now'}))return;
   if(publishing||rev!==loadRevision||settingsSignature(site)!==expected)return;
   busy(true);status(savedDraft?'Verifying public website…':'Saving to database…','dirty');let databaseSaved=false;
   try{
    const saved=savedDraft??await api<SiteSettings>('admin/settings','PUT',{...snapshot,expectedRevision:site.revision});
    if(settingsSignature(saved)!==expected)throw Error('Saved settings do not match your changes. Retry publishing.');
-   databaseSaved=true;site.revision=saved.revision;pendingVerification=saved;
+   databaseSaved=true;site.revision=saved.revision;savedSignature=expected;pendingVerification=saved;
    const live=await api<SiteSettings&{ready:boolean}>('settings?v='+Date.now());if(!live.ready||settingsSignature(live)!==expected)throw Error('Saved, but the public site has not confirmed the update yet. Retry verification.');
-   signal('settings');if(rev!==loadRevision)return;pendingVerification=undefined;site=saved;publishedSignature=expected;if(root.dataset.mode==='fields')draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
-  }catch(e){if(rev!==loadRevision)return;status(databaseSaved?'Saved to database · public check pending. Retry.':(e as Error).message,'error')}
+   signal('settings');if(rev!==loadRevision)return;pendingVerification=undefined;site=saved;if(root.dataset.mode==='fields')draw();status('Published · verified on public website','success');notify('Website changes published and verified.');push();
+  }catch(e){if(rev!==loadRevision)return;status(databaseSaved?pendingMessage:(e as Error).message,'error')}
   finally{if(rev===loadRevision)busy(false)}
  };
  $('#publish').onclick=()=>void publish();

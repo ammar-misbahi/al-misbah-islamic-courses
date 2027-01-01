@@ -67,3 +67,26 @@
 @media(prefers-reduced-motion:reduce){.account-choice[aria-busy=true]:empty:before,.photo-picker[aria-busy=true] .photo-status:before{animation:none}}
 .success-pay[aria-disabled="true"],.success-pay[aria-busy="true"]{opacity:.65;cursor:wait}
 .success-panel .payment-help{display:block;margin-top:10px;text-decoration:underline}
+
+/* The grey button stays tappable so students can locate missing details. */
+#apply #submitAdmission:is(.incomplete,:disabled){
+ background:#e2e6e5;color:#465451;box-shadow:none;filter:none;transform:none;opacity:1
+}
+#apply #submitAdmission:disabled{cursor:not-allowed}
+#apply #submitAdmission:not(:disabled){cursor:pointer}
+#apply #submitAdmission:focus-visible{outline:3px solid #bc853e;outline-offset:4px}
+#apply{--form-error:#a23123;--form-ok:#076042;--form-alert:#fff1eb}
+#apply .field-issue,#apply .form-issues{display:block;font-size:14px;line-height:1.5;color:var(--form-error);font-weight:550;overflow-wrap:anywhere}
+#apply .inputs label{justify-content:flex-start}
+#apply .field-issue[hidden],#apply .form-issues[hidden]{display:none}
+#apply .field-issue.format-ok{color:var(--form-ok)}
+#apply .field-issue.checking-number{color:inherit}
+#apply #submitAdmission.checking-number:not(:disabled){background:#f9e6b9;color:#513b13;cursor:progress}
+#apply>.field-issue{margin:5px 0 12px}
+#apply .agree.needs-attention{margin-bottom:4px}
+#apply .form-issues{margin:12px 0;padding:12px 14px;border-inline-start:3px solid var(--form-error);border-radius:6px;background:var(--form-alert)}
+#apply .needs-attention :is(input:not([type=checkbox]),select:not(#countryCode)){border-color:var(--form-error)}
+#apply .needs-attention input[type=checkbox]{outline:1px solid var(--form-error);outline-offset:2px}
+#apply :is(input,select,button){scroll-margin-block:100px 60px}
+html.dark #apply{--form-error:#ffb499;--form-ok:#a0e1b1;--form-alert:#3d2c25}
+html.dark #apply #submitAdmission:is(.incomplete,:disabled){background:#394f4b;color:#d9e2df}

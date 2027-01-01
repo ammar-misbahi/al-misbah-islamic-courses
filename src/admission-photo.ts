@@ -75,9 +75,4 @@ export function mountPhoto(inputs:Element,t:Translate,update:()=>void){
    if(wave===revision){pending=false;paint();update()}
   }
  };
- return ()=>{
-  status.textContent=t('Please choose a profile photo first.','पहले प्रोफाइल फोटो चुनें।','پہلے پروفائل تصویر منتخب کریں۔');
-  input.setAttribute('aria-invalid','true');
-  input.focus();
- };
 }

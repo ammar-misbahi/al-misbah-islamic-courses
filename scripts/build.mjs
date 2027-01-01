@@ -58,7 +58,17 @@ for(const admission of [false,true]){
  await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:admission?'dist/site-admission.js':'dist/site.js',
   target:'es2022',charset:'utf8',minify:true,legalComments:'none',treeShaking:true,define:{HAS_ADMISSION:String(admission)}});
 }
-await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts','src/legacy/reader.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
+// A single shared chunk also ships admin validation and finance helpers to
+// visitors. Tree-shake each group independently and keep chunk names distinct.
+const browserGroups={
+ site:['src/public.ts','src/legacy/stories.ts','src/legacy/reader.ts'],
+ account:['src/chat-ui.ts','src/success.ts'],
+ admin:['src/admin.ts']
+};
+for(const [group,entryPoints] of Object.entries(browserGroups)){
+ await build({entryPoints,bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',
+  entryNames:'[name]',chunkNames:'[name]-'+group+'-[hash]',target:'es2022',charset:'utf8',minify:true});
+}
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
 const base=await readFile('index.html','utf8');

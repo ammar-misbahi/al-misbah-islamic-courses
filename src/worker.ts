@@ -1,3 +1,4 @@
+import {isValidPhoneNumber} from 'libphonenumber-js/mobile';
 import {account,studentSession,digest,guestAccount,hasStudentCookie} from './account';
 import {upgrade,disconnect} from './chat-server';
 export {CourseChat} from './chat-server';
@@ -53,6 +54,7 @@ const textField=(f:FormData,k:string,max=80,required=true)=>{const raw=f.get(k);
 const photoBytes=(arr:Uint8Array)=>Array.from(arr,b=>b.toString(16).padStart(2,'0')).join('');
 // The legacy MongoDB settings document remains read-only during migration.
 const getSettings=(db:Db,env:Env)=>readSiteSettings(pg(env),async()=>(await settings(db).findOne({_id:'public'}))?.value);
+const operationPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 async function attemptKey(operation:string){
  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes('admission-v1/'+operation)));
  const h=photoBytes(digest);
@@ -119,6 +121,22 @@ async function assignSeat<T>(client:MongoClient,db:Db,env:Env,batch:string,stude
 // An approved seat stays reserved during re-verification, but an invitation must wait.
 const pendingLinks={archivedAt:null,status:'approved' as const,linkSentAt:null,$or:[{age:{$ne:'Under 18'}},{guardianConfirmed:true}]};
 const unpaid={archivedAt:null,status:'approved' as const, $expr:{$gt:[{$subtract:[{$ifNull:['$fee',0]},{$ifNull:['$discount',0]}]},{$sum:{$map:{input:{$ifNull:['$receipts',[]]},as:'r',in:{$cond:['$$r.voided',0,'$$r.amount']}}}}]}};
+// Only the original random attempt token can recover a lost response. Never
+// look up a public application by phone, student code, name or database ID.
+async function registrationStatus(req:Request,db:Db,env:Env){
+ await throttle(db,req,env,'registration-status',30,600000);
+ const operation=req.headers.get('X-Application-Attempt')||'';
+ if(!operationPattern.test(operation))throw new ApiError(400,'Invalid application attempt');
+ const row=await students(db).findOne({_id:await attemptKey(operation)},{projection:{
+  account:1,archivedAt:1,batch:1,studentCode:1,fee:1,admissionFee:1,quotedRegularFee:1
+ }});
+ if(!row)return json({found:false});
+ if(row.archivedAt)return json({inactive:true},410);
+ if(row.account!==(await studentSession(req,db))?.account)return json({accountChanged:true},409);
+ const fee=row.fee!;
+ return json({found:true,id:row._id,studentCode:row.studentCode,batch:row.batch,fee,
+  admissionFee:row.admissionFee,savings:Math.max(0,(row.quotedRegularFee??fee)-fee)});
+}
 async function register(req:Request,db:Db,env:Env){
  await throttle(db,req,env,'registration',12,3600000);
  const site=await getSettings(db,env);
@@ -129,14 +147,14 @@ async function register(req:Request,db:Db,env:Env){
  if(!validJpeg(a))throw new ApiError(400,'Invalid JPEG photo');
  const age=textField(f,'age'),guardianConsent=f.get('permission')==='true',consent=f.get('agree')==='true';
  if(!['Under 18','18 or older'].includes(age)||!consent||(age==='Under 18'&&!guardianConsent))throw new ApiError(400,'Consent and age are required');
- const mobile=normalizePhone(textField(f,'mobile'));if(!validPhone(mobile))throw new ApiError(400,'Check WhatsApp number');
+ const mobile=normalizePhone(textField(f,'mobile'));if(!validPhone(mobile)||!isValidPhoneNumber(mobile))throw new ApiError(400,'Enter a valid WhatsApp mobile number with country code.');
  const email=textField(f,'email',150,false);if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,'Invalid email address');
  const language=textField(f,'language'),batch=textField(f,'batch');
  if(!['Urdu','Hindi','English'].includes(language)||!preferences.some(plan=>plan===batch))throw new ApiError(400,'Choose Morning, Night or Either.');
  const identity=await studentSession(req,db);
  if((f.get('account')||'')!==(identity?.account||''))throw new ApiError(409,'Your signed-in account changed. Check the account before submitting again.');
  const operation=String(f.get('operationId')||'');
- if(operation&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(operation))throw new ApiError(400,'Invalid application attempt');
+ if(operation&&!operationPattern.test(operation))throw new ApiError(400,'Invalid application attempt');
  const id=operation?await attemptKey(operation):crypto.randomUUID();
  const requestFingerprint=await sign(JSON.stringify([textField(f,'student'),age,guardianConsent,consent,mobile,email,language,batch,textField(f,'city'),textField(f,'education'),f.get('guardian'),f.get('quotedFee'),b64(new Uint8Array(await crypto.subtle.digest('SHA-256',a)))]),env.SESSION_SECRET!);
  async function replay(){
@@ -314,6 +332,10 @@ function retainedPayment(row:Student){
   receipts:(row.receipts||[]).map(r=>({date:r.date,amount:r.amount,voided:r.voided===true}))
  };
 }
+// A payment reference can contain private text. Retain only a keyed
+// equality check, separate from names, receipts and student identifiers.
+const paymentKeys=(db:Db)=>db.collection<{_id:string}>('used_payment_keys');
+const paymentKey=(reference:string,env:Env)=>sign('receipt-v1/'+reference.trim().normalize('NFC').toLowerCase(),env.SESSION_SECRET!);
 async function purgeExpiredBackups(client:MongoClient,db:Db,env:Env){
  const cutoff=new Date(),s=students(db);
  const expired={archivedAt:{$ne:null},purgeAt:{$lte:cutoff}};
@@ -333,6 +355,11 @@ async function purgeExpiredBackups(client:MongoClient,db:Db,env:Env){
   }}).toArray();
   if(!rows.length)return [];
   const history=rows.map(retainedPayment).filter(row=>row!==null);
+  const refs=new Set(rows.flatMap(row=>(row.receipts||[]).filter(r=>!r.voided&&r.reference?.trim()).map(r=>r.reference)));
+  if(refs.size){
+   const keys=await Promise.all([...refs].map(ref=>paymentKey(ref,env)));
+   await paymentKeys(db).bulkWrite(keys.map(_id=>({replaceOne:{filter:{_id},replacement:{_id},upsert:true}})),{session});
+  }
   if(history.length)await db.collection('payment_history').insertMany(history,{session});
   const tasks=rows.flatMap(row=>{
    const revision=versions.get(row._id);
@@ -462,6 +489,7 @@ async function api(req:Request,env:Env){
    if(!login)throw new ApiError(401,'Sign in with Google.');
    return await upgrade(env.CHAT,{admin:false,session:login._id,id:login.account,email:login.email,name:login.name,expires:login.expiresAt.getTime()});
   }
+  if(path==='/api/register/status'&&method==='POST')return await registrationStatus(req,db,env);
   if(path==='/api/register'&&method==='POST')return await register(req,db,env);
   if(!socket&&!path.startsWith('/api/admin/'))throw new ApiError(404,'Not found');
   if(path==='/api/admin/login'&&method==='POST'){
@@ -591,15 +619,24 @@ async function api(req:Request,env:Env){
    else if(v.action==='finalize'){if(!canFinalize({...student,fee,discount,receipts}))throw new ApiError(400,'Clear the balance before finalizing.');paymentFinalizedAt=new Date();}
    else throw new ApiError(400,'Unknown finance action');
    const write=(session?:ClientSession)=>s.updateOne({_id:student._id,archivedAt:null,updatedAt:student.updatedAt,paymentFinalizedAt:{$eq:null}},{$set:{fee,discount,receipts,batch,...(batch!==student.batch?{linkSentAt:null}:{}),...(paymentFinalizedAt?{paymentFinalizedAt}:{}),updatedAt:new Date()}},{session});
-   const reference=v.action==='receipt'?receipts[receipts.length-1].reference:'';
    let r;
-   if(reference){
+   if(v.action==='receipt'){
+    const {reference,amount,date}=receipts[receipts.length-1];
+    const key=reference?await paymentKey(reference,env):undefined;
     r=await withCourseGate(client,db,'receipts',async session=>{
-     const duplicate=await s.findOne({receipts:{$elemMatch:{reference,voided:{$ne:true}}}},
-      {session,projection:{_id:1},collation:{locale:'en',strength:2}});
-     if(duplicate)throw new ApiError(409,'This reference is already recorded. Check the payment history.');
+     if(key){
+      const duplicate=await s.findOne({receipts:{$elemMatch:{reference,voided:{$ne:true}}}},
+       {session,projection:{_id:1},collation:{locale:'en',strength:2}});
+      if(duplicate||await paymentKeys(db).findOne({_id:key},{session}))
+       throw new ApiError(409,'This reference is already recorded. Check the payment history.');
+     }
+     // Older purges and cash payments have no reference to compare. A
+     // matching amount and date warrant a review, not a hard rejection.
+     if(v.reviewedHistory!==true&&await db.collection('payment_history').findOne(
+      {receipts:{$elemMatch:{date,amount,voided:{$ne:true}}}},{session,projection:{_id:1}}))return null;
      return write(session);
     });
+    if(!r)return json({reviewRequired:true,error:'Payment history already includes the same amount on this date for a deleted student.'},409);
    }else if(student.status==='approved'&&batch!==student.batch){
     r=await assignSeat(client,db,env,batch,student,write);
    }else r=await write();
@@ -642,26 +679,26 @@ async function api(req:Request,env:Env){
      if(!['student','guardian','mobile','city','education','email'].includes(field)||!reason||typeof v.value!=='string')throw new ApiError(400,'Choose a field and give a reason.');
      const key=field as 'student'|'guardian'|'mobile'|'city'|'education'|'email';
      const value=key==='mobile'?normalizePhone(v.value):v.value.trim();
-     if(!value||value.length>100||value===current[key]||(key==='mobile'&&!validPhone(value))||
+     if(!value||value.length>100||value===current[key]||(key==='mobile'&&(!validPhone(value)||!isValidPhoneNumber(value)))||
        (key==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))||(key==='guardian'&&current.age!=='Under 18'))
       throw new ApiError(400,'Check the corrected value.');
      changes={[key]:value,correctionReason:'',...(['mobile','guardian'].includes(key)?{guardianConfirmed:false,linkSentAt:null}:{})};
      note='Corrected '+key+' · '+reason;
     }else{
      if(!statuses.includes(v.status))throw new ApiError(400,'Invalid status');
+     changes={status:v.status,...(v.status==='approved'?{}:{linkSentAt:null})};
      if(v.status==='approved'&&current.status!=='approved'){
       const fee=current.fee??legacyFee(await getSettings(db,env),current.createdAt,current.batch);
       if(current.age==='Under 18'&&!current.guardianConfirmed)throw new ApiError(409,'Confirm guardian details first.');
       if(current.correctionReason)throw new ApiError(409,'Resolve the requested correction first.');
       if(due({...current,fee})>0&&!reason)throw new ApiError(409,'Record payment or include a reason for the payment exception.');
+      const slot=v.assignedBatch??current.batch;
+      if(!slots.some(option=>option===slot))throw new ApiError(409,'Choose one morning or night session first.');
+      // Keep a legacy student's original price when moving their seat.
+      if(slot!==current.batch)changes={...changes,batch:slot,linkSentAt:null,...(current.fee==null?{fee}:{})};
      }
      if(v.status==='rejected'&&(!reason||(received(current)>0&&v.settled!==true)))
       throw new ApiError(409,'Add the reason and confirm any payment settlement first.');
-     changes={status:v.status,...(v.status==='approved'?{}:{linkSentAt:null})};
-     if(v.status==='approved'&&current.status!=='approved'&&!slots.some(slot=>slot===current.batch)){
-      if(!slots.some(slot=>slot===v.assignedBatch))throw new ApiError(409,'Choose one morning or night session first.');
-      changes.batch=v.assignedBatch;
-     }
      note=current.status+' → '+v.status+(changes.batch?' · '+changes.batch:'')+(reason?' · '+reason:'')+(v.status==='rejected'&&received(current)>0?' · Settlement confirmed':'');
     }
     const write=(session?:ClientSession)=>students(db).updateOne({_id:id,archivedAt:null,updatedAt:current.updatedAt},{$set:{...changes,updatedAt:at},$push:{changes:{at,note}}},{session});
