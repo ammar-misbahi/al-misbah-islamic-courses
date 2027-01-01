@@ -30,12 +30,16 @@ export async function writeSiteSettings(sql:Sql,v:SiteSettings,expected?:string)
 
 // Read the public page and photo revision in one round trip. Only a new
 // deployment without a settings row needs the legacy MongoDB document.
-export async function readPublicSettings(sql:Sql,readLegacy:()=>Promise<SiteSettings|undefined>){
+export async function readPublicSettings(sql:Sql,readLegacy:()=>Promise<SiteSettings|undefined>,includeCourses=false){
  try{
   const [row]=await sql`SELECT value,
+   CASE WHEN ${includeCourses}::boolean THEN (
+    SELECT jsonb_agg(value || jsonb_build_object('id',substring(id from 8),'revision',xmin::text) ORDER BY updated_at DESC,id)
+    FROM site_settings WHERE id LIKE 'course:%' AND value->>'published'='true'
+   ) END AS listings,
    (SELECT xmin::text FROM public_site_image WHERE id='hero') AS cover_revision
    FROM site_settings WHERE id='public'`;
-  if(row)return {...defaults,...row.value,coverRevision:row.cover_revision??'default'};
+  if(row)return {...defaults,...row.value,coverRevision:row.cover_revision??'default',listings:row.listings??undefined};
  }catch(error){
   if((error as {code?:string}).code!=='42P01')throw error;
  }

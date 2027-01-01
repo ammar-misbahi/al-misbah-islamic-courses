@@ -4,8 +4,8 @@ type Target={key:string;node:Text;value:string};
 const controls:Record<string,string>={
  singleFee:'#planTuition',
  admissionFee:'#planAdmission',
- morningTime:'[data-time="Morning"]',
- nightTime:'[data-time="Night"]',
+ morningTime:'[data-time="Morning"],[data-join-time="Morning"]',
+ nightTime:'[data-time="Night"],[data-join-time="Night"]',
  admissionOpen:'.hero .limit',
  startDate:'[data-start],#zoom .tag+b',
  contact:'.fee-contact bdi'

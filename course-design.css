@@ -13,36 +13,9 @@ header .actions #menu { margin-inline-end:-8px; border:none; color:var(--ink); o
 :lang(en):is(h1,h2,h3,header nav a) { font-family:var(--title) }
 header nav a:lang(en) { font-size:17px }
 :where(main) :is(.info,.card,details,form) { border-color:var(--line) }
-.hero { overflow:visible; background:#062f23; border:0 }
-.hero .wrap:first-child { padding-block:clamp(46px,5vw,82px) 0; min-height:0; width:min(90%,1300px) }
-.hero .campus { overflow:hidden }
-.hero .campus:before { background:linear-gradient(110deg,#042619,#0b3d2d 50%,#133c30) }
-.hero .intro { --accent:#ffda7d }
-.hero .tag,.hero h1 i { color:var(--accent) }
-.hero .intro h1 { margin:18px 0; font-weight:bold; line-height:1.04; letter-spacing:-.045em; font-size:clamp(42px,5.5vw,82px) }
-.hero .intro h1 i { font-weight:600 }
-.hero .intro .lead { line-height:1.5; max-width:24em }
-.byline,.sample-link { display:inline-flex; gap:10px; align-items:center; line-height:1.4 }
-.byline { font-size:clamp(16px,1.5vw,22px); font-family:var(--title); margin:14px 0 18px; min-height:44px }
-.byline svg { color:var(--accent); width:34px; height:34px; flex:none }
-.hero .cta { gap:15px }
-.hero .intro .cta .btn,#fees .bill .btn,.admission form .btn[type=submit],.review-application .btn:not(.secondary) {
+#fees .bill .btn,.admission form .btn[type=submit],.review-application .btn:not(.secondary) {
  background:var(--brass); color:#112e1d; border:1px solid #d0a040; box-shadow:inset 0 1px #fff5; font-family:var(--title); font-size:20px; font-weight:700
 }
-.sample-link { min-height:54px; padding:8px 20px; border-radius:10px; border:1.5px solid #fff9e9; color:#fff9e9; font-family:var(--title); font-size:18px; font-weight:600; background:#092e2299 }
-.sample-link:hover,.byline:hover { color:#ffe195; border-color:currentColor }
-.hero .campus #dome { bottom:16%; width:85px }
-.hero .wrap.course-facts {
- position:relative; z-index:2; min-height:0; transform:translateY(40px); padding:20px 10px; width:min(92%,1340px);
- display:grid; grid-template-columns:1.06fr 1.08fr .95fr 1fr; gap:0; border-radius:16px;
- align-items:stretch; color:var(--ink); background:var(--panel); box-shadow:0 8px 22px #3620081a; border:1px solid var(--line)
-}
-.hero .course-facts>* { width:auto; margin:0; padding:6px 1vw; min-width:0; justify-content:center; display:flex; align-items:center; gap:13px }
-.course-facts>*+* { border-inline-start:1px solid var(--rule) }
-.course-facts svg { width:clamp(25px,2.6vw,40px); height:auto; color:var(--accent); flex:none }
-.course-facts b { font-family:var(--title); font-size:clamp(18px,1.65vw,25px); font-weight:bold; color:var(--ink); line-height:1.25 }
-.course-facts small { display:block; font-size:clamp(13px,1vw,16px); color:var(--sub); margin-top:4px; line-height:1.45 }
-.course-facts a:hover { color:var(--accent); text-decoration:underline; text-underline-offset:4px }
 .wrap.enrol-guide { width:100%; margin:0; background:var(--soft); padding:44px max(5%,(100% - 1300px)/2); gap:5%; grid-template-columns:1fr 1.65fr }
 .guide-lead h2 { margin-block:12px }
 
@@ -113,33 +86,8 @@ html.dark .fee-selector button[aria-pressed=true] { border-color:var(--accent) }
 .page-heading .share-toggle { background:transparent; color:inherit; border-color:#fff7 }
 .page-heading .share-toggle:before { color:#ffd36e }
 .page-heading .share-toggle:hover { background:#173d32 }
-@media(max-width:1040px){
- .hero .wrap.course-facts { grid-template-columns:repeat(2,1fr); padding:8px; width:92% }
- .hero .course-facts>* { justify-content:start; padding:12px 3vw }
- .course-facts>*:nth-child(3) { border-inline-start:0 }
- .course-facts>*:nth-child(n+3) { border-block-start:1px solid var(--line) }
- .hero .wrap:first-child { grid-template-columns:58% 1fr }
- .hero .intro .lead { font-size:17px }
- .hero .cta .btn,.sample-link { padding-inline:14px }
- .hero .campus #dome { bottom:26% }
-}
+
 @media(max-width:740px) {
- .hero .wrap:first-child { padding:clamp(160px,56vw,360px) 0 0 }
- .hero .intro h1 { font-size:clamp(34px,10vw,66px); margin:11px 0 }
- .hero .intro .lead { font-size:16px; max-width:none }
- .hero .campus:after,html[dir=rtl] .hero .campus:after { background:linear-gradient(transparent 26vw,#052c20dc 57vw,#052c20 87vw) }
- html .hero .campus>img,html[dir=rtl] .hero .campus>img { height:95vw; object-position:center 26% }
- .hero .campus #dome { top:14px; bottom:auto; width:65px; padding:4px }
- .byline { margin:6px 0 9px; gap:8px }
- .byline svg { width:25px; height:25px }
- .hero .cta { gap:10px }
- .hero .intro .cta .btn,.sample-link { padding:9px 10px; font-size:15px; min-height:47px; gap:6px }
- .hero .cta .btn:after { margin:0; font-size:16px }
- .hero .course-facts>* { align-items:start; padding:12px 7px; gap:6px }
- .course-facts svg { width:20px; margin-top:1px }
- .course-facts b { font-size:16px }
- .course-facts small { font-size:13px; line-height:1.35 }
- .hero .wrap.course-facts { transform:translateY(30px); padding:4px; border-radius:13px }
  .wrap.enrol-guide { grid-template-columns:1fr; gap:24px; padding-block:28px }
  .wrap.page-heading { min-height:138px; padding-block:25px; background-size:100% 100%,auto 124% }
  .page-heading h1 { font-size:clamp(27px,7.9vw,37px); line-height:1.08 }
@@ -160,10 +108,6 @@ html.dark .fee-selector button[aria-pressed=true] { border-color:var(--accent) }
  .study-strip span { padding-inline:2vw }
 }
 @media(max-width:380px){
- .hero .intro .cta .btn,.sample-link { padding-inline:10px; width:100%; justify-content:center }
- .course-facts svg { display:none }
- .hero .course-facts>* { padding:10px 6px }
- .hero .intro h1 { font-size:9.9vw }
  .fee-selector :is(button,a) svg { width:26px }
  .fee-selector button:after,.fee-selector button[aria-pressed=true]:after { inset-inline-end:4px }
 }
@@ -200,11 +144,8 @@ dialog.review-application>strong { background:#083f2c; color:#fff5de; padding:12
  #topics .grid h3 { font-size:22px; margin:0 }
  #topics .grid p { font-size:15px; margin:6px 0 }
  #topics .read { margin-block:4px 0 }
- .hero .cta>* { flex:1 1 auto; justify-content:center }
 }
-@media(min-width:741px) and (max-width:900px) {
- .hero .intro .cta .btn,.sample-link { font-size:16px; padding-inline:12px }
-}
+
 
 /* The homepage is also the course overview on small screens. */
 .class-overview { background:linear-gradient(110deg,#04281f,#0b4431); color:#fffdf6 }
@@ -249,8 +190,6 @@ dialog.review-application>strong { background:#083f2c; color:#fff5de; padding:12
 }
 
 @media(min-width:381px) and (max-width:440px){
- .course-facts b { font-size:15px }
- .course-facts small { font-size:13px }
  [data-home-time] span { display:block }
  [data-home-time] [aria-hidden] { display:none }
  [data-home-time] span:last-child { display:inline }
@@ -274,7 +213,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 :is(.time-overview,.join-overview,.help-overview)>.section-title { width:min(88%,1200px); margin-inline:auto }
 :is(.time-overview,.join-overview,.help-overview,.wrap.journey,.wrap.learn) { padding-block:clamp(36px,4.5vw,70px) }
 #topics { width:min(90%,1300px); padding-block:42px 48px }
-.hero+#topics { padding-top:92px }
 #topics .grid { padding:0; position:relative; grid-auto-flow:row dense; gap:22px; isolation:isolate }
 #topics .grid>article { min-width:0; transform:none; border-color:var(--line); box-shadow:0 4px 15px #432f0e0a }
 #topics .grid>article>img { aspect-ratio:1.77; height:auto }
@@ -340,7 +278,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 .join-overview { border-bottom:1px solid var(--line) }
 .help-actions { display:flex; gap:18px; align-items:center; flex-wrap:wrap }
 .zoom-icon { display:block; flex:none; width:36px; height:auto; aspect-ratio:1; border-radius:23% }
-.course-facts .zoom-icon { width:clamp(26px,2.75vw,40px) }
 .tag.zoom-tag { display:flex; align-items:center; gap:12px; letter-spacing:1.4px }
 .tag.zoom-tag:before { display:none }
 .zoom-panel {
@@ -407,7 +344,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 }
 @media(max-width:740px){
  main :where([id],.lesson-reader) { scroll-margin-block-start:82px }
- .hero+#topics { padding-top:66px }
  #topics { padding-block:32px }
  #topics .grid { gap:14px }
  #topics .grid>article>img { height:100%; aspect-ratio:auto; min-height:0 }
@@ -428,7 +364,6 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
  #admission-rules { order:0; margin-top:0 }
  .help-actions { gap:12px }
  .help-actions .btn { flex:1; min-width:0; padding-inline:8px }
- .course-facts .zoom-icon { width:24px }
  .tag.zoom-tag { gap:9px; letter-spacing:1px }
  .zoom-tag .zoom-icon { width:32px }
  .zoom-panel { grid-template-columns:minmax(0,1fr); border-radius:16px }
@@ -504,3 +439,31 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 #topics .read:active { opacity:.85 }
 #topics .loading-lesson { padding-block:30px }
 .pick-copy #topics .read:after { content:none }
+
+.extra-courses { padding-block:10px clamp(32px,4vw,60px); width:min(90%,1300px) }
+.listing-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr)); gap:18px; align-items:start }
+.listing-grid details { padding:0; border:1px solid var(--line); border-radius:15px; background:var(--panel); overflow:hidden }
+.listing-grid details:is([open],:hover,:focus-within) { border-color:var(--accent) }
+.listing-grid summary { display:flex; gap:18px; align-items:center; padding:16px; line-height:1.35 }
+.listing-grid summary:focus-visible { outline-offset:-4px }
+.listing-grid summary:after { flex:none; margin-inline-start:auto; color:var(--accent); font-size:25px }
+.listing-grid summary::-webkit-details-marker { display:none }
+.listing-grid summary img { width:clamp(104px,14vw,176px); aspect-ratio:1.45; object-fit:cover; border-radius:10px }
+.listing-grid details[open] summary img { aspect-ratio:auto; max-height:270px; object-fit:contain }
+.listing-grid summary>span { min-width:0; overflow-wrap:anywhere }
+.listing-grid summary strong { display:block; color:var(--ink); font-family:var(--title); font-size:clamp(21px,2vw,27px) }
+.listing-grid summary small { display:block; font-size:15px; color:var(--sub); margin-top:6px }
+.listing-grid summary span span { display:block; margin-top:10px; font-size:15px; font-weight:600; color:var(--accent) }
+.listing-grid details:not([open]) .listing-less,.listing-grid details[open] .listing-more { display:none }
+.listing-grid details>div { padding:0 20px 20px; border-top:1px solid var(--line) }
+.listing-grid details p { white-space:pre-line; margin:14px 0 20px; padding:0; color:var(--sub); font-size:17px; line-height:1.65; overflow-wrap:anywhere }
+.listing-grid .btn { height:auto; min-height:48px; padding:10px 16px; text-align:center; white-space:normal }
+@media(max-width:600px){
+ .listing-grid summary { gap:12px; padding:12px }
+ .listing-grid summary img { width:28%; aspect-ratio:1; flex:none }
+ .listing-grid details[open] summary { flex-wrap:wrap }
+ .listing-grid details[open] summary img { width:100% }
+ .listing-grid details[open] summary>span { flex:1 }
+ .listing-grid details>div { padding:0 14px 14px }
+ .listing-grid .btn { width:100% }
+}

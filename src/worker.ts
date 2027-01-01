@@ -1,12 +1,14 @@
 import {account,studentSession,digest,guestAccount,hasStudentCookie} from './account';
 import {upgrade,disconnect} from './chat-server';
 export {CourseChat} from './chat-server';
-import {available,slots,preferences,schedule,type Course} from './course';
+import {available,slots,preferences,schedule,sessionTime,type Course} from './course';
 import type {ClientSession} from 'mongodb';
 import {createOwnerAuth,ensureAuthIndexes} from './auth';
 import {MongoClient, MongoServerError, type Db, type Collection} from 'mongodb';
 import {neon} from '@neondatabase/serverless';
 import {readPublicSettings,readSiteSettings,writeSiteSettings} from './site-settings';
+import {listingLimits} from './catalog';
+import {courseImage,deleteListing,listCourses,saveListing} from './catalog-store';
 import {PHOTO_LIMIT,MAX_STORAGE,statuses,defaults,validatedSettings,normalizePhone,validPhone,idPattern,type Status,type SiteSettings,type Finance,admissionFee,legacyFee,feeAt,scheduleQuote,due,received,regularPrice,savingsFor,studentCode,financeLocked,canFinalize,type MongoStorageMetrics,type PostgresStorageMetrics,type StorageMetrics} from './shared';
 interface Env {CHAT:DurableObjectNamespace;GOOGLE_CLIENT_ID?:string;ASSETS:Fetcher;MONGODB_URI?:string;DATABASE_URL?:string;ADMIN_EMAIL?:string;ADMIN_PASSWORD?:string;SESSION_SECRET?:string}
 type Student=Finance&{account?:string;guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:Date;note:string}[];linkSentAt?:Date|null;requestFingerprint?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;city:string;education:string;language:string;batch:string;email:string;consent:boolean;guardianConsent:boolean;privacyVersion?:string;status:Status;createdAt:Date;updatedAt:Date};
@@ -177,6 +179,54 @@ async function retryCleanup(db:Db,env:Env){
  }
 }
 
+async function listingImage(env:Env,id:string,owner=false){
+ if(!idPattern.test(id))throw new ApiError(404,'Course photo not found');
+ const hex=await courseImage(pg(env),id,owner);
+ if(!hex)throw new ApiError(404,'Course photo not found');
+ const bytes=Uint8Array.from(hex.match(/../g)||[],v=>parseInt(v,16));
+ return new Response(bytes,{headers:{'Content-Type':'image/jpeg','Content-Length':String(bytes.length),
+  'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'}});
+}
+
+async function manageCourses(req:Request,env:Env,url:URL){
+ const sql=pg(env);
+ if(req.method==='GET'){
+  const photo=url.searchParams.get('image');
+  return photo===null?json({items:await listCourses(sql)}):listingImage(env,photo,true);
+ }
+ if(!['POST','PUT','DELETE'].includes(req.method))throw new ApiError(405,'Method not allowed');
+ if(Number(req.headers.get('Content-Length'))>160000)throw new ApiError(413,'Course upload is too large.');
+ const form=await req.formData().catch(()=>null);
+ if(!form)throw new ApiError(400,'Invalid course form.');
+ const field=(key:string,max:number,required=false)=>{
+  const value=form.get(key)??'';
+  if(typeof value!=='string'||value.length>max||value.includes('\0')||(required&&!value.trim()))throw new ApiError(400,'Check the course '+key+'.');
+  return value.trim();
+ };
+ const id=field('id',36,true),revision=field('revision',20);
+ if(!idPattern.test(id)||(req.method==='POST'?revision!=='':!/^\d+$/.test(revision)))throw new ApiError(400,'Invalid course reference.');
+ const stale=new ApiError(409,'This course has changed. Reload Courses to see the latest version.');
+ if(req.method==='DELETE'){
+  if(!await deleteListing(sql,id,revision))throw stale;
+  return json({ok:true});
+ }
+ const state=field('published',5,true);
+ if(state!=='true'&&state!=='false')throw new ApiError(400,'Choose draft or published.');
+ const data={title:field('title',listingLimits.title,true),details:field('details',listingLimits.details,true),
+  duration:field('duration',listingLimits.duration),timing:field('timing',listingLimits.timing),published:state==='true'};
+ const photo=form.get('photo');
+ let hex:string|undefined;
+ if(photo!==null||req.method==='POST'){
+  if(!(photo instanceof File)||photo.type!=='image/jpeg'||photo.size>PHOTO_LIMIT)throw new ApiError(400,'Please choose a course photo.');
+  const bytes=new Uint8Array(await photo.arrayBuffer());
+  if(!validJpeg(bytes))throw new ApiError(400,'Invalid course photo.');
+  hex=photoBytes(bytes);
+ }
+ const saved=await saveListing(sql,id,data,revision,hex);
+ if(!saved)throw stale;
+ return json(saved,req.method==='POST'?201:200);
+}
+
 async function api(req:Request,env:Env){
  const url=new URL(req.url),path=url.pathname,method=req.method;
  if(method!=='GET'&&req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid request origin');
@@ -199,15 +249,16 @@ async function api(req:Request,env:Env){
  if(path.startsWith('/api/auth/'))throw new ApiError(404,'Not found');
  if(path.startsWith('/api/admin/')&&path!=='/api/admin/login'&&!req.headers.get('Cookie'))throw new ApiError(401,'Please sign in');
  if(!ready){if(path==='/api/settings'&&method==='GET')return json({ready:false,...defaults});console.warn('Setup incomplete',issues.map(i=>i.name));throw new ApiError(503,'Registration or login setup is incomplete. Check Cloudflare Secrets.')}
+ if(path.startsWith('/api/course-images/')&&method==='GET')return listingImage(env,path.slice('/api/course-images/'.length));
  if(path==='/api/settings'&&method==='GET'){
+  const slug=req.headers.get('X-Course-Page');
   const site=await readPublicSettings(pg(env),async()=>{
    const legacy=await connect(env);
    try{return (await settings(legacy.db('al_misbah')).findOne({_id:'public'}))?.value}
    finally{await legacy.close()}
-  });
+  },slug==='home'||slug==='islamic-foundation-course');
   const roster=site.course?.morningLimit||site.course?.nightLimit?await connect(env):undefined;
   const live=await availability(site,roster?.db('al_misbah')).finally(()=>roster?.close());
-  const slug=req.headers.get('X-Course-Page');
   if(slug){
    site.copy=Object.fromEntries(Object.entries(site.copy||{}).filter(([key])=>!key.startsWith('page.')||key.split('.')[2]===slug));
   }
@@ -253,6 +304,7 @@ async function api(req:Request,env:Env){
   const ownerAuth=createOwnerAuth(db,client,env.ADMIN_EMAIL!,env.SESSION_SECRET!,url.origin);
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
+  if(path==='/api/admin/courses')return await manageCourses(req,env,url);
   if((path==='/api/admin/chat'||path==='/api/admin/editor-access')&&method==='GET')return json({ok:true});
   if(socket)return await upgrade(env.CHAT,{admin:true,session:await digest(session.session.id),id:'owner',email:'',name:'Teacher',expires:new Date(session.session.expiresAt).getTime()});
   if(path==='/api/admin/logout'&&method==='POST'){
@@ -284,8 +336,17 @@ async function api(req:Request,env:Env){
   if(path==='/api/admin/summary'&&method==='GET'){
    const s=students(db);const counts=await Promise.all([s.countDocuments(),...statuses.map(status=>s.countDocuments({status})),s.countDocuments({createdAt:{$gte:new Date(Math.floor((Date.now()+19800000)/86400000)*86400000-19800000)}})]);
    const sql=await ensurePhotos(env);const [storage]=await sql`SELECT COALESCE(sum(size_bytes),0)::bigint AS photo_bytes,count(*)::int AS photos FROM student_photos`;
-   const [linkPending,dueCount,cleanupPending,site]=await Promise.all([s.countDocuments({status:'approved',linkSentAt:null}),s.countDocuments(unpaid),db.collection('photo_cleanup').countDocuments(),getSettings(db,env)]);
-   return json({linkPending,dueCount,cleanupPending,scheduleTime:schedule(site.course)||site.copy.scheduleTime||'',total:counts[0],pending:counts[1],approved:counts[2],rejected:counts[3],today:counts[4],photoBytes:Number(storage.photo_bytes),photos:Number(storage.photos)});
+   const batches=s.aggregate<{_id:string;total:number}>([
+    {$match:{status:'approved'}},{$group:{_id:'$batch',total:{$sum:1}}}
+   ]).toArray();
+   const [groups,linkPending,dueCount,cleanupPending,site]=await Promise.all([batches,s.countDocuments({status:'approved',linkSentAt:null}),s.countDocuments(unpaid),db.collection('photo_cleanup').countDocuments(),getSettings(db,env)]);
+   const count=(label:string)=>groups.find(g=>g._id===label)?.total||0;
+   const classes=slots.map(slot=>({time:sessionTime(site.course,slot),total:count(slot)+count('Both')}));
+   const admissionOpen=site.admissionOpen&&slots.some((slot,i)=>{
+    const limit=Number(slot==='Morning'?site.course?.morningLimit:site.course?.nightLimit);
+    return available(site.course,slot)&&(!limit||classes[i].total+count('Either')<limit);
+   });
+   return json({classes,admissionOpen,linkPending,dueCount,cleanupPending,scheduleTime:schedule(site.course)||site.copy.scheduleTime||'',total:counts[0],pending:counts[1],approved:counts[2],rejected:counts[3],today:counts[4],photoBytes:Number(storage.photo_bytes),photos:Number(storage.photos)});
   }
   if(path==='/api/admin/students'&&method==='GET'){
    const page=Math.max(1,Math.min(10000,Math.floor(Number(url.searchParams.get('page'))||1))),q=(url.searchParams.get('q')||'').trim().slice(0,80),status=url.searchParams.get('status');
@@ -488,7 +549,7 @@ async function publicCover(req:Request,env:Env){
 export default {async fetch(req:Request,env:Env):Promise<Response>{
  try{
   const url=new URL(req.url),path=url.pathname;
-  const cover=['/cover-320.webp','/cover-480.webp','/cover-640.webp'].includes(path)||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
+  const cover=['/phone-420.webp','/phone-780.webp','/phone-1120.webp','/classroom-512.webp', '/classroom-864.webp', '/classroom-1280.webp', '/classroom-1706.webp','/cover-320.webp','/cover-480.webp','/cover-640.webp'].includes(path)||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
   if(req.method==='GET'&&cover)return await publicCover(req,env);
   if(path.startsWith('/api/'))return await api(req,env);
   return await env.ASSETS.fetch(req);

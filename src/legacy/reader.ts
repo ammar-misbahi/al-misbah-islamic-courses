@@ -50,7 +50,8 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
   }
   box.hidden=!open
   button.setAttribute('aria-expanded',String(open))
-  button.firstElementChild.textContent=open?tr('Show less|کم دکھائیں|कम देखें'):tr('See more|مزید دیکھیں|और देखें')
+  button.dataset.collapsedLabel??=button.firstElementChild.textContent
+  button.firstElementChild.textContent=open?tr('Show less|کم دکھائیں|कम देखें'):button.dataset.collapsedLabel
   button.lastElementChild.textContent=open?'−':'＋'
  }
  for(const link of links)link.onclick=e=>{
@@ -111,7 +112,7 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
   busy.className='loading-lesson';busy.setAttribute('role','status')
   busy.textContent=t('Opening lesson…','سبق کھل رہا ہے…','सबक़ खुल रहा है…')
   box.append(close,title,busy)
-  box.focus({preventScroll:true});jump(box)
+  box.focus({preventScroll:true});jump(!card.hidden&&matchMedia('(max-width:700px)').matches?card:box)
   try{
    const {lessons,study}=await stories()
    if(!current()||box!==reader)return

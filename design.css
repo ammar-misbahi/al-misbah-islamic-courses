@@ -1,7 +1,4 @@
 select{font:inherit;font-size:15px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:0 10px;height:44px;cursor:pointer}
-.hero .wrap{padding-block:52px 36px}
-
-.hero h1{margin-block:20px 16px;font-size:clamp(52px,5.4vw,82px)}
 .mentor{position:relative;isolation:isolate;width:min(530px,100%);padding:8px 15px 8px 10px;border-radius:18px;border:1px solid #f5d29260;gap:20px;background:linear-gradient(105deg,#07493e,#062f28f5);box-shadow:0 10px 40px #001b1926;overflow:hidden}
 .mentor:after{content:"";position:absolute;inset:0;z-index:-1;opacity:.23;background:url("pattern.svg") 0 0/54px;mask-image:linear-gradient(95deg,black,transparent 40%,transparent 75%,black)}
 .mentor .portrait{width:117px;height:auto;stroke:none}
@@ -34,11 +31,8 @@ dialog h2{font-size:31px;margin-top:0;padding-inline-end:30px}
 dialog p,dialog li{margin-bottom:14px}dialog ul{padding-inline-start:22px}
 body:has(dialog[open]){overflow:hidden}
 @media(max-width:1090px){nav{display:none}}
-@media(min-width:741px) and (max-width:1040px){}
-@media(max-width:740px){
-.hero .wrap{padding-block:32px 51vw}
 
-.hero h1{font-size:10.6vw}
+@media(max-width:740px){
 .mentor{gap:10px;padding:9px}.mentor .portrait{width:23vw;max-width:102px}
 .mentor b{font-size:clamp(15px,4vw,19px)}.mentor small{font-size:12px}
 .schedule{padding:22px;margin-top:24px}.schedule>.row{flex-direction:column;align-items:stretch;gap:18px}
@@ -60,29 +54,9 @@ dialog .btn{margin-top:15px}
 [dir=rtl] dialog{line-height:2.3}
 [dir=rtl] dialog h3{line-height:2}
 [lang=hi] dialog{line-height:1.9;font-size:17px}
-.hero{background:#012e27}
-.campus{position:absolute;inset-block:0;inset-inline-end:0;width:54%;z-index:0}
-.hero .wrap{position:relative;z-index:1;pointer-events:none}
-.hero .wrap>*{pointer-events:auto;width:fit-content;max-width:56%}
-.hero .wrap .lead{max-width:min(465px,53%)}
-.hero .wrap .mentor{width:min(530px,56%)}
-.campus>img{width:100%;height:100%;display:block;object-fit:cover;object-position:50% 23%;mask-image:linear-gradient(to right,transparent,#0004 15%,black 44%)}
-[dir=rtl] .campus>img{mask-image:linear-gradient(to left,transparent,#0004 15%,black 44%)}
-#dome{position:absolute;inset-inline-end:9%;bottom:6%;width:clamp(134px,12vw,196px);border:2px solid #eaca89;padding:4px;border-radius:100px 100px 15px 15px;background:#073b31;box-shadow:0 5px 26px #001c1ec0;color:#ffe3ad}
-#dome img{display:block;width:100%;aspect-ratio:1.14;object-fit:cover;border-radius:inherit}
-#dome span{display:block;padding:6px 0 3px;font-size:15px}
-#dome:hover{transform:translateY(-3px)}
 dialog .fullDome{height:auto;max-height:65dvh;object-fit:contain;background:#022d25}
-@media(max-width:960px) and (min-width:741px){.hero .wrap .mentor{width:62%;max-width:62%}.hero h1{font-size:5.4vw}.hero .wrap .tag{font-size:11px}}
-@media(max-width:740px){
-.hero .wrap{padding-bottom:0}
-.hero .wrap>*,.hero .wrap .lead,.hero .wrap .mentor{max-width:100%}
-.hero .wrap .mentor{width:100%}
-.campus{position:relative;width:100%;height:104vw;max-height:610px;margin-top:6px}
-.hero .campus>img,[dir=rtl] .hero .campus>img{mask-image:linear-gradient(transparent,black 19%);object-position:center 25%}
-#dome{width:clamp(110px,28vw,160px);bottom:5%;inset-inline-end:5%}
-#dome span{font-size:13px;padding:3px}
-}
+
+
 
 /* Dedicated women's fiqh lesson with respectful educational photography. */
 .bleeding-graphic{margin:0;display:flex;flex-direction:column;background:#073e34;color:#fff5dc;min-width:0;overflow:hidden}

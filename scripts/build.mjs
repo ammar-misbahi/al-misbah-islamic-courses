@@ -10,15 +10,17 @@ const publicFiles=[
  'al-misbah-admission-banner.jpg','al-misbah-ammar.jpg','al-misbah-quran.jpg',
  'al-misbah-favicon-dark.png','al-misbah-favicon-dark.svg','al-misbah-favicon.png',
  'al-misbah-logo.svg','pattern.svg','ashrafia.webp','cover-320.webp','cover-480.webp','cover-640.webp','cover.avif',
+ 'phone-420.webp','phone-780.webp','phone-1120.webp',
+ 'classroom-512.webp','classroom-864.webp','classroom-1280.webp','classroom-1706.webp',
  'dome-preview.webp','madinah.jpg','menstrual-products.webp','teacher.webp','zoom-workplace.png',
  '0.webp','1.webp','2.webp','3.webp','4.webp','5.webp',
- 'journey/campus.webp','journey/faith.webp','journey/milestone.webp',
+ 'ashrafia-gold.webp','journey/portrait.webp','journey/campus.webp','journey/faith.webp','journey/milestone.webp',
  'journey/scholarship.webp','journey/teaching.webp','journey/vision.webp',
  'application-success/index.html','application-success/success.css',
  'admin/index.html','admin/admin.css'
 ];
 for(const file of publicFiles)await cp(file,'dist/'+file);
-await appendFile('dist/admin/admin.css','\n'+await readFile('admin/studio.css','utf8'));
+for(const file of ['admin/studio.css','admin/mobile.css'])await appendFile('dist/admin/admin.css','\n'+await readFile(file,'utf8'));
 // Serve the same PNG for clients that request the conventional /favicon.ico.
 const icon=await readFile('dist/al-misbah-favicon-dark.png');
 const size=icon.readUInt32BE(16);
@@ -33,8 +35,8 @@ ico.writeUInt32LE(icon.length,14);
 ico.writeUInt32LE(ico.length,18);
 await writeFile('dist/favicon.ico',Buffer.concat([ico,icon]));
 // Keep form styles separate in source without another blocking browser request.
-for(const stylesheet of ['admission.css','public-layout.css','course-design.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
-for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
+for(const stylesheet of ['admission.css','public-layout.css','course-design.css','classroom.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
+for(const route of ['overview','students','payments','courses','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/privacy.ts','src/legacy/pages.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
 // Only the policy page needs its translated text.
 const policy=runInNewContext(source[2]+';policyText');
@@ -96,7 +98,7 @@ for(const [slug,title] of Object.entries(pages)){
   const pageTitle=subject===teacher?teacher.name+' – From Mubarakpur, Azamgarh':title+' | '+website.alternateName;
   const desc=subject?.description||title+' for Al Misbah’s 30-day Islamic Foundation Course with '+teacher.name+'.';
   html=html.replace(schemaTag,()=>subject?pageSchema(subject,pageTitle):'')
-   .replace(/<link rel="preload"[^>]*>/g,'')
+   .replace(/<link rel="preload"[^\r\n]*>/g,'')
    .replace(/<title>.*?<\/title>/,'<title>'+pageTitle+'</title>')
    .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")[^"]*/g,'$1'+url)
    .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g,'$1'+pageTitle)

@@ -2,7 +2,7 @@
 const routes={
  chat:['/chat/','Chat|چیٹ|चैट'],
  home:['/','Home|صفحہ اول|होम'],
- course:['/islamic-foundation-course/','Course|کورس|कोर्स'],
+ course:['/islamic-foundation-course/','Courses|کورس|कोर्स'],
  teacher:['/about-mufti-muhammad-ammar-misbahi/','Teacher|استاد|उस्ताद'],
  schedule:['/schedule/','Schedule|اوقات|समय'],
  syllabus:['/syllabus/','Syllabus|نصاب|सिलेबस'],
@@ -28,13 +28,13 @@ function journeyMarkup(profile){
 function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const path=location.pathname.replace(/\/?$/,'/')
  const key=Object.keys(routes).find(k=>routes[k][0]===path)||'missing'
- const link=(k,cls='',label='')=>`<a href="${routes[k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
+ const link=(k,cls='',label='')=>`<a href="${routes[k==='admission'&&cls&&key!=='admission'?'fees':k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
  const related={syllabus:routes.course[0]+'#topics',schedule:routes.join[0]+'#class-times',faq:'/#faq',contact:'/#get-help',policies:'/#admission-rules'}
  const links=keys=>keys.map(k=>related[k]?`<a href="${related[k]}">${tr(routes[k][1])}</a>`:link(k)).join('')
- const headerAction=link('chat','btn chat-link')+(['course','teacher','syllabus','schedule','fees','faq','policies','privacy'].includes(key)?link('admission','btn apply-link'):'')
+ const headerAction=link('chat','btn chat-link',icon('M21 11a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z')+tr('Ask a question|سوال کریں|सवाल पूछें'))+(['course','teacher','syllabus','schedule','fees','faq','policies','privacy'].includes(key)?link('admission','btn apply-link'):'')
  const navigation=`<div class="mobile-links menu-start">${link('admission','menu-apply')}${link('chat','menu-join')}</div>
   ${links(['home','course','teacher','join'])}`
- const more=(href,context,expand='')=>`<a class="see-more" href="${href}" ${expand?`data-disclose="${expand}" aria-expanded="false" aria-controls="${expand}"`:''}><span>${tr('See more|مزید دیکھیں|और देखें')}</span><span class="more-context"> · ${tr(context)}</span><span aria-hidden="true">${expand?'＋':'→'}</span></a>`
+ const more=(href,context,expand='',caption='See more|مزید دیکھیں|और देखें')=>`<a class="see-more" href="${href}" ${expand?`data-disclose="${expand}" aria-expanded="false" aria-controls="${expand}"`:''}><span>${tr(caption)}</span><span class="more-context"> · ${tr(context)}</span><span aria-hidden="true">${expand?'＋':'→'}</span></a>`
  const head=(heading,button)=>`<div class="section-title"><h2>${tr(heading)}</h2>${button}</div>`
  const footerGroup=(name,items)=>`<div class="footlinks"><strong>${tr(name)}</strong>${links(items)}</div>`
  const footerGroups=footerGroup('Explore|کورس کی تفصیل|कोर्स की जानकारी',['course','syllabus','teacher','schedule'])+
@@ -42,19 +42,30 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   footerGroup('Student help|طلبہ کی مدد|छात्र सहायता',['join','chat','faq','contact'])
  const nextStep=(route,label)=>`<div class="wrap next-step">${link(route,'under',tr(label)+' <span aria-hidden="true">→</span>')}</div>`
  const recoveryLinks=(keys)=>`<div class="wrap pathbar">${keys.map(k=>link(k,'',tr(routes[k][1])+' <span aria-hidden="true">↗</span>')).join('')}</div>`
- const title=txt=>`<section class="wrap page-heading"><div class="banner-copy"><h1 ${key==='faq'?'data-faq-title':key==='admission'?'data-admission-title':key==='teacher'?'data-teacher-name':''}>${tr(txt)}</h1>${['fees','course','schedule','admission','syllabus'].includes(key)?`<p>${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</p>`:''}</div>${key==='contact'?portrait:''}<div class="share-tools" data-share></div></section>`
+ const title=txt=>`<section class="wrap page-heading"><div class="banner-copy"><h1 ${key==='faq'?'data-faq-title':key==='admission'?'data-admission-title':key==='teacher'?'data-teacher-name':''}>${tr(txt)}</h1>${['fees','course','schedule','admission','syllabus'].includes(key)?`<p>${key==='fees'||key==='admission'?tr('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामिक फ़ाउंडेशन कोर्स'):tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</p>`:''}</div>${key==='contact'?portrait:''}<div class="share-tools" data-share></div></section>`
  const info=(heading,body)=>`<article class="info"><h2>${tr(heading)}</h2><p>${body.includes('|')?tr(body):body}</p></article>`
  const session=`<div class="wrap notes"><p data-course-language></p><p data-session-details>${tr('Each student attends one session. Choose Either if the teacher can assign you a time.|ہر طالب علم ایک کلاس میں شریک ہوگا۔ اگر استاد وقت طے کریں تو کوئی ایک منتخب کریں۔|हर विद्यार्थी एक ही समय पढ़ेगा। अगर उस्ताद समय तय कर सकते हैं तो “कोई एक” चुनें।')}</p></div>`
  const support=`<p data-support-hours>${tr('Send a private WhatsApp message. The teacher will reply when available.|واٹس ایپ پر نجی پیغام بھیجیں۔ استاد فرصت میں جواب دیں گے۔|WhatsApp पर निजी संदेश भेजें। उस्ताद फ़ुरसत में जवाब देंगे।')}</p>`
  const terms=`<p data-course-policies>${tr('Ask about refunds, cancellations, schedule changes, missed classes and recordings before paying. None are guaranteed.|ادائیگی سے پہلے رقم کی واپسی، منسوخی، اوقات، چھوٹی کلاس اور ریکارڈنگ کے بارے میں پوچھیں۔ ان کی ضمانت نہیں ہے۔|फ़ीस देने से पहले रिफ़ंड, रद्द करने, समय बदलने, छूटी क्लास और रिकॉर्डिंग की शर्तें पूछें। इनकी गारंटी नहीं है।')}</p>`
  const learner=()=>learning(more(routes.teacher[0],routes.teacher[1]))
  const roadmapView=()=>roadmap(topics)
- const teacher=()=>`<div class="wrap tutor">${more("#about-me",routes.teacher[1])}${p.mentor()}</div><div class="study-strip"><span>${tr('30 days|۳۰ دن|30 दिन')}</span><span>${t('Live on Zoom','براہِ راست زوم پر')}</span><span>${t('1 hour daily','روزانہ ایک گھنٹہ')}</span></div>`
+ const profile=()=>`<section class="wrap profile">
+  <img src="/journey/portrait.webp" alt="" width="880" height="587" fetchpriority="high">
+  <div class="mentor"><div class="mentor-copy">
+   <div class="tag">${tr('Your teacher|آپ کے استاد|आपके उस्ताद')}</div>
+   <h1 data-teacher-name>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی','मुफ़्ती मुहम्मद अम्मार मिस्बाही')}</h1>
+   <div class="place">${icon('M19 10c0 4-7 12-7 12S5 14 5 10a7 7 0 0 1 14 0ZM14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0')}${tr('Mubarakpur, Azamgarh|مبارک پور، اعظم گڑھ|मुबारकपुर, आज़मगढ़')}</div>
+   <small>${tr('15 years of study at Al Jamiatul Ashrafia|الجامعۃ الاشرفیہ میں ۱۵ سال کی تعلیم|अल जामिअतुल अशरफ़िया में 15 साल की तालीम')}</small>
+   <small>${tr('2 years of teaching experience|۲ سال کا تدریسی تجربہ|2 साल पढ़ाने का तजुर्बा')}</small>
+   <p class="teacher-intro">${tr('I studied Islamic law and Ifta. In my classes, you can ask the questions that come up in everyday life.|میں نے فقہ اور افتا کی تعلیم حاصل کی۔ کلاس میں آپ روزمرہ زندگی کے سوالات پوچھ سکتے ہیں۔|मैंने इस्लामी फ़िक़्ह और इफ़्ता पढ़ा है। क्लास में आप रोज़मर्रा की ज़िंदगी से जुड़े सवाल पूछ सकते हैं।')}</p><span data-bio-end></span>
+   <div class="profile-actions">${link('chat','btn',icon('M21 11a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z')+tr('Ask me a question|سوال کریں|सवाल पूछें'))}<div class="share-tools" data-share></div></div>
+  </div></div>
+ </section>`
  const ask=topic=>'https://wa.me/916307133237?text='+encodeURIComponent(tr('Assalamu alaikum. |السلام علیکم۔ |अस्सलामु अलैकुम। ')+tr(topic))
  const planLabel='30-day learning plan|۳۰ دن کا تعلیمی منصوبہ|30 दिन का प्लान'
- const catalogue=()=>p.topics(more('#roadmap',planLabel,'plan-panel'),`<div id="plan-panel" hidden>${roadmapView()}</div>`)
+ const catalogue=()=>p.topics(more('#roadmap',planLabel,'plan-panel','Full syllabus|مکمل نصاب|पूरा सिलेबस'),`<div id="plan-panel" hidden>${roadmapView()}</div>`)
  const liveTimes=()=>`<section id="class-times" class="time-overview">${head(routes.schedule[1],more('#class-notes',routes.schedule[1],'class-notes'))}<div id="class-notes" class="wrap" hidden>${dailyQuestions()}</div>${p.schedule()}${session}</section>`
- const journey=()=>`<section class="wrap journey" id="about-me"><div class="section-title"><h2>${t('About me','میرا تعارف','मेरे बारे में')}</h2>${more('#chapter-index',routes.teacher[1],'chapter-index')}</div><div id="chapter-index" hidden></div><div class="chapters">${typeof englishProfile==='string'?journeyMarkup(englishProfile):''}</div></section>`
+ const journey=()=>`<section class="wrap journey" id="about-me"><div class="section-title"><h2>${t('My journey','میرا سفر','मेरा सफ़र')}</h2>${more('#chapter-index',routes.teacher[1],'chapter-index')}</div><div id="chapter-index" hidden></div><div class="chapters">${typeof englishProfile==='string'?journeyMarkup(englishProfile):''}</div></section>`
  const faqSearch=()=>`<div class="wrap find-answer"><label>${tr('Search questions and answers|سوالات اور جوابات تلاش کریں|सवाल और जवाब खोजें')}<input type="search" id="findQuestion" autocomplete="off" aria-controls="faq"></label><p role="status" hidden>${tr('No match. Try another word or ask your teacher.|کوئی جواب نہیں ملا۔ دوسرا لفظ آزمائیں یا استاد سے پوچھیں۔|जवाब नहीं मिला। दूसरा शब्द लिखें या उस्ताद से पूछें।')}</p></div>`
  const supportLinks=()=>`<div class="wrap notes">${support}<bdi dir="ltr">+91 6307133237</bdi></div><div class="wrap contact-list">${[
    ['Course enquiry|کورس کی معلومات|कोर्स की जानकारी',contact],
@@ -67,7 +78,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
     info('Payment and admission|فیس اور داخلہ|फ़ीस और दाख़िला','Confirm your place and amount with the teacher on WhatsApp. Pay only to the teacher’s verified QR. Submitting a form does not reserve a seat.|استاد سے واٹس ایپ پر سیٹ اور رقم کی تصدیق کریں۔ فیس صرف استاد کے تصدیق شدہ کیو آر پر دیں۔ صرف فارم سے سیٹ پکی نہیں ہوتی۔|WhatsApp पर उस्ताद से सीट और फ़ीस पक्की करें। सिर्फ़ उनके सत्यापित QR पर भुगतान करें। फ़ॉर्म से सीट पक्की नहीं होती।')+
     info('Class conduct|کلاس کے آداب|क्लास के नियम','Keep class links private. Do not record classmates or share personal questions in the group.|لنک نجی رکھیں۔ دوسروں کو ریکارڈ نہ کریں اور گروپ میں ذاتی سوالات نہ بھیجیں۔|लिंक निजी रखें। दूसरों की रिकॉर्डिंग न करें और समूह में निजी सवाल साझा न करें।')+'</div>'
  const joinGuide=(compact=false)=>{
-  const request=compact?tr('Request Zoom link|زوم لنک لیں|Zoom लिंक माँगें')+' ↗':tr('Request Zoom link on WhatsApp|واٹس ایپ پر زوم لنک مانگیں|WhatsApp पर Zoom लिंक माँगें')
+  const request=compact?tr('Request Zoom link|زوم لنک لیں|Zoom लिंक माँगें')+' ↗':tr('Request Zoom link|واٹس ایپ پر زوم لنک مانگیں|WhatsApp पर Zoom लिंक माँगें')
   return `<div class="zoom-panel wrap">
    <a class="zoom-app" href="https://zoom.us/download" target="_blank" rel="noopener noreferrer">
     ${zoomIcon}
@@ -77,8 +88,14 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
    <div class="join-guide">
     ${compact?`<div class="join-quick"><p>${tr('Already enrolled? Ask for your private Zoom link using your registered WhatsApp number.|داخلہ ہو چکا ہے؟ اپنے رجسٹرڈ واٹس ایپ نمبر سے زوم کا لنک طلب کریں۔|दाख़िला हो गया है? अपने रजिस्टर्ड WhatsApp नंबर से Zoom लिंक माँगें।')}</p></div>`:''}
     <div class="join-steps"${compact?' id="joining" hidden':''}>
+     ${compact?'':`<ol class="join-instructions">
+      <li>${tr('Request your private link from your registered WhatsApp number.|اپنے رجسٹرڈ واٹس ایپ نمبر سے ذاتی لنک طلب کریں۔|अपने रजिस्टर्ड WhatsApp नंबर से प्राइवेट लिंक माँगें।')}</li>
+      <li>${tr('Open the link in Zoom.|زوم میں لنک کھولیں۔|Zoom में लिंक खोलें।')}</li>
+      <li>${tr('Join with your registered name.|داخلے والے نام سے شامل ہوں۔|अपने रजिस्टर्ड नाम से जुड़ें।')}</li>
+     </ol><details><summary>${tr('Class instructions|کلاس کی ہدایات|क्लास के निर्देश')}</summary>`}
      ${info('Before class|کلاس سے پہلے|क्लास से पहले','After confirmation, use your registered WhatsApp number to request the private invite. For a child, use the guardian’s number.|داخلے کی تصدیق کے بعد رجسٹرڈ واٹس ایپ نمبر سے لنک مانگیں۔ بچوں کے لیے سرپرست کا نمبر استعمال کریں۔|दाख़िले की पुष्टि के बाद अपने रजिस्टर्ड WhatsApp नंबर से निजी लिंक माँगें। बच्चों के लिए अभिभावक का नंबर इस्तेमाल करें।')}
      ${info('At class time|کلاس کے وقت|क्लास के समय','Open the invite in Zoom. Enter the passcode if prompted. Keep the link private and mute your microphone until you speak.|لنک زوم میں کھولیں، ضرورت ہو تو پاس کوڈ ڈالیں۔ لنک نجی رکھیں اور بات کرنے تک مائیک بند رکھیں۔|Zoom में लिंक खोलें। ज़रूरत हो तो पासकोड डालें। लिंक निजी रखें और बोलने तक माइक बंद रखें।')}
+     ${compact?'':'</details>'}
     </div>
     <a class="btn request-invite" href="${zoom}">${wa}${request}</a>
    </div>
@@ -90,7 +107,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   <div class="wrap help-actions">${link('chat','btn')}<a class="btn" href="${contact}">WhatsApp ↗</a></div>
   <div id="support-links" hidden>${supportLinks()}</div></section>`
  const questions=()=>`<div class="home-answers wrap">${p.faq(more('#questions',routes.faq[1],'questions'),faqSearch())}</div>`
- const steps=n=>`<ol class="apply-steps wrap">${['Batch|وقت|बैच','Details|تفصیلات|जानकारी','Review|جائزہ|समीक्षा'].map((label,i)=>`<li ${n===i?'aria-current="step"':''}><b>${i+1}</b>${tr(label)}</li>`).join('')}</ol>`
+ const steps=n=>`<div class="apply-progress wrap"><div class="progress-rail"><div></div></div><span>${tr('Step|مرحلہ|चरण')} <b>${n+1}</b> ${tr('of|از|में से')} 3</span></div><ol class="apply-steps wrap">${['Batch|وقت|बैच','Details|تفصیلات|जानकारी','Review|جائزہ|समीक्षा'].map((label,i)=>`<li ${n===i?'aria-current="step"':''}><b>${i+1}</b>${tr(label)}</li>`).join('')}</ol>`
  const classroom=()=>`<section class="class-overview"><div class="wrap">
   <div class="class-copy"><div class="tag zoom-tag">${zoomIcon}${tr('Live on Zoom|زوم پر براہِ راست|Zoom पर लाइव')}</div>
    ${head('Inside a class|کلاس میں کیا ہوگا؟|क्लास में क्या होगा?',more(routes.course[0],routes.course[1]))}
@@ -111,18 +128,24 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
    <p>${tr('Send your application ID on WhatsApp. Confirm your place and the teacher’s QR code before paying.|درخواست کا نمبر واٹس ایپ پر بھیجیں۔ فیس دینے سے پہلے سیٹ اور استاد کے کیو آر کوڈ کی تصدیق کریں۔|आवेदन ID WhatsApp पर भेजें। फ़ीस देने से पहले सीट और उस्ताद के QR कोड की पुष्टि करें।')}</p></li>
   </ol><div id="admission-rules" hidden>${policies()}</div></section>`
  const lessons=()=>`<div class="wrap lesson-views"><a href="#topics">${tr('Lessons|اسباق|सबक़')}</a><a href="#roadmap">${tr('30-day plan|۳۰ دن کا منصوبہ|30 दिन का प्लान')}</a></div>`+p.topics()+roadmapView()
+ const moreCourses='<section class="wrap extra-courses" id="other-courses" hidden></section>'
  const pages={
-  home:()=>p.hero()+catalogue()+classroom()+liveTimes()+guide()+joinSection()+questions()+help(),
-  course:()=>title('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामी फ़ाउंडेशन कोर्स')+
-   catalogue()+learner()+liveTimes()+guide()+joinSection()+questions()+help(),
-  teacher:()=>title('Mufti Muhammad Ammar Misbahi|مفتی محمد عمار مصباحی|मुफ़्ती मुहम्मद अम्मार मिस्बाही')+teacher()+
-    journey()+help()+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
+  home:()=>p.hero()+catalogue()+moreCourses+classroom()+liveTimes()+guide()+joinSection()+questions()+help(),
+  course:()=>`<section class="wrap courses-intro"><h1>${tr(routes.course[1])}</h1><div class="foundation">
+    <div class="tag">${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</div>
+    <h2>${tr('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामिक फ़ाउंडेशन कोर्स')}</h2>
+    <a class="btn" href="#topics">${tr('View course|کورس دیکھیں|कोर्स देखें')} →</a><div class="share-tools" data-share></div>
+   </div></section>`+moreCourses+catalogue()+learner()+liveTimes()+guide()+joinSection()+questions()+help(),
+  teacher:()=>profile()+journey()+help()+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
   syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+lessons()+nextStep('schedule','See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
   schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+nextStep('fees','Review batch and fees|وقت اور فیس دیکھیں|बैच और फ़ीस देखें'),
-  fees:()=>title('Course admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees(),
+  fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees(),
   admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+admissionPanel(),
   faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+faqSearch()+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
-  join:()=>title('Join your Zoom class|زوم کلاس میں شامل ہوں|अपनी Zoom क्लास जॉइन करें')+'<div id="join-info">'+joinGuide()+'</div>'+liveTimes()+guide()+questions()+help(),
+  join:()=>title(routes.join[1])+`<section class="wrap join-times">
+   <p>${tr('Use the time you chose at admission.|داخلے کے وقت منتخب کردہ وقت پر آئیں۔|दाख़िले के वक़्त चुने गए समय पर आएँ।')}</p>
+   <div>${sessionOptions.slice(0,2).map(({plan,label,hint,icon:path})=>`<div>${icon(path)}<b>${tr(label)}</b><span dir="ltr"><span data-join-time="${plan}">${hint}</span> IST</span></div>`).join('')}</div>
+   </section><div id="join-info">${joinGuide()}</div><div class="wrap join-help">${link('chat','under',tr('Need help? Chat with us|مدد چاہیے؟ بات کریں|मदद चाहिए? हमसे बात करें')+' →')}</div>`+liveTimes()+guide()+questions()+help(),
   contact:()=>title('Message the teacher|استاد سے رابطہ|उस्ताद से संपर्क')+supportLinks(),
   privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+(tr(notice)+'|'+t(...policyText)).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+nextStep('contact','Ask about your data|اپنی معلومات کے بارے میں پوچھیں|अपनी जानकारी के बारे में पूछें'),
   policies:()=>title('Course policies|کورس کے اصول|कोर्स के नियम')+policies()+nextStep('contact','Ask about course policies|کورس کے اصول معلوم کریں|कोर्स के नियमों के बारे में पूछें'),
@@ -165,6 +188,7 @@ function bindPageLinks(){
   const toggle=document.createElement('button')
   toggle.type='button'
   toggle.className='share-toggle'
+  toggle.setAttribute('aria-label',tr('Share|شیئر کریں|शेयर करें'))
   toggle.textContent=tr('Share|شیئر کریں|शेयर करें')
   const panel=document.createElement('div')
   panel.id='share-options'

@@ -17,7 +17,15 @@ if(document.querySelector('#apply,#selectFeePlan')){
 }else{
  let site:PublicConfig|undefined;
  const paint=()=>{
-  if(site)applyPublicContent(site);
+  if(!site)return;
+  applyPublicContent(site);
+  const catalog=document.getElementById('other-courses');
+  if(!catalog)return;
+  if(!site.listings?.length){catalog.hidden=true;catalog.replaceChildren();return}
+  const current=site;
+  void import('./public-courses').then(({showCourses})=>{
+   if(site===current&&catalog.isConnected)showCourses(catalog,current.listings!,current.contact);
+  }).catch(()=>{ /* A later settings refresh can retry without blocking the main course. */ });
  };
  startLiveSettings(next=>{site=next??{...(site||defaults),ready:false};paint()});
  const root=document.querySelector('#app');

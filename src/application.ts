@@ -84,6 +84,7 @@ async function confirmApplication(form:HTMLFormElement,total:number){
  const d=document.createElement('dialog');
  d.className='review-application';
  const text=(tag:string,content:string)=>{const node=document.createElement(tag);node.textContent=content;d.append(node);return node};
+ text('small',locale('Step 3 of 3','चरण 3 / 3','مرحلہ ۳ از ۳'));
  text('h2',locale('Review your application','आवेदन जाँचें','درخواست دیکھیں'));
  for(const id of ['student','guardian','countryCode','mobile','batch','language']){
   const field=form.querySelector<HTMLInputElement|HTMLSelectElement>('#'+id);

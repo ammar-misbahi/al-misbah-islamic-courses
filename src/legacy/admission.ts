@@ -7,8 +7,8 @@ const sessionOptions=[
  {plan:'Either',label:'Either|کوئی ایک|कोई एक',hint:'One slot|ایک وقت|एक समय',icon:'M3 6h17l-4-4M21 18H4l4 4M20 6l-4 4M4 18l4-4'}
 ]
 function sessionCards(kind){
- const title=kind==='fees'?tr('Choose your batch|اپنی کلاس منتخب کریں|अपना बैच चुनें'):kind==='schedule'?tr('Choose a time to apply (IST)|درخواست کے لیے وقت منتخب کریں (بھارتی وقت)|आवेदन के लिए समय चुनें (IST)'):tr('Choose one session (IST)|ایک کلاس منتخب کریں (بھارتی وقت)|एक समय चुनें (IST)')
- return `<div class="session-options"><div class="session-title">${title}</div>${kind==='fees'?`<p class="slot-help">${tr('One hour daily on Zoom · All times in IST|روزانہ ایک گھنٹہ زوم پر · بھارتی وقت|रोज़ एक घंटा Zoom पर · भारतीय समय')}</p>`:''}
+ const title=kind==='fees'?tr('Choose one class time|اپنی کلاس منتخب کریں|अपना बैच चुनें'):kind==='schedule'?tr('Choose a time to apply (IST)|درخواست کے لیے وقت منتخب کریں (بھارتی وقت)|आवेदन के लिए समय चुनें (IST)'):tr('Choose one session (IST)|ایک کلاس منتخب کریں (بھارتی وقت)|एक समय चुनें (IST)')
+ return `<div class="session-options"><div class="session-title">${title}</div>${kind==='fees'?`<p class="slot-help">${tr('All times are in IST.|روزانہ ایک گھنٹہ زوم پر · بھارتی وقت|रोज़ एक घंटा Zoom पर · भारतीय समय')}</p>`:''}
  <div class="fee-selector" role="group" aria-label="${title}">${sessionOptions.map(({plan,label,hint,icon})=>{
   const face=`<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icon}"/></svg><span class="slot-name">${tr(label)}</span><span class="slot-time" data-time="${plan}" ${plan==='Either'?'':'dir="ltr"'}>${tr(hint)}</span>`
   return kind==='schedule'?`<a data-apply href="/admission/?batch=${plan}">${face}</a>`:`<button type="button" data-fee-plan="${plan}" aria-pressed="${kind==='fees'&&plan==='Morning'}">${face}</button>`

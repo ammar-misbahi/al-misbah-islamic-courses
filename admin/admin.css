@@ -148,7 +148,7 @@ dialog details{margin-block:14px;overflow-wrap:anywhere}dialog summary{cursor:po
 .sidebar .nav-chat:is(:hover,:focus-visible){background:#ffffff17}
 @media(max-width:1000px){.sidebar .nav-chat{padding:10px 13px;font-size:12px;min-height:40px}}
 @media(max-width:650px){.sidebar .nav-chat{padding:7px 2px;min-height:44px;font-size:11px;justify-content:center}}
-@media(max-width:440px){.sidebar .nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.sidebar .nav{grid-template-columns:repeat(4,minmax(0,1fr))}.sidebar .nav button{overflow-wrap:anywhere}.sidebar .nav-chat{grid-column:span 2}}
 
 .text-studio{width:100%;min-width:0;padding:0 14px 12px;background:white;color:#103931;box-sizing:border-box}
 .text-studio .pick-tools{display:flex;gap:12px;align-items:end;justify-content:space-between;flex-wrap:wrap}
@@ -181,3 +181,41 @@ dialog details{margin-block:14px;overflow-wrap:anywhere}dialog summary{cursor:po
 :is(#publishSection,.studio-top .btn).is-loading:before{width:6px;height:6px;border:0;margin-inline:9px;box-shadow:-9px 0 currentColor,9px 0 currentColor;animation:publish-pulse .85s ease-in-out infinite alternate}
 @keyframes publish-pulse{from{opacity:.45;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.placeholder,:is(#publishSection,.studio-top .btn).is-loading:before{animation:none}}
+
+/* Additional courses have their own screen, separate from foundation admissions. */
+.course-manager{max-width:950px}
+.catalog-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.catalog-actions h2{margin:0}
+.course-manager :is(button,input){min-height:44px}
+.catalog-items{display:grid;gap:14px;margin-top:16px}
+.catalog-items .panel,.course-manager .course-form{margin:0;border-radius:16px}
+.catalog-row{display:grid;grid-template-columns:124px minmax(0,1fr) auto;align-items:center;gap:18px}
+.catalog-row img{display:block;width:100%;aspect-ratio:1.4;object-fit:cover;border-radius:10px}
+.catalog-row h2{margin:4px 0;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.catalog-row p{margin:0;color:#51675f;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.catalog-row small{font-weight:650;color:#885817}
+.catalog-row small.published{color:#16614a}
+.course-manager .course-form{display:grid;gap:18px;max-width:760px;scroll-margin-block:18px}
+.course-form label{display:grid;gap:7px;margin:0;min-width:0;font-weight:600;font-size:15px}
+.course-form :is(input,textarea){display:block;min-width:0;width:100%;margin:0;font:inherit;font-size:16px;font-weight:400;line-height:1.45;resize:vertical}
+.course-form textarea{min-height:120px;border:1px solid #c5d4cb;border-radius:10px;padding:12px}
+.course-form .course-photo{display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:#eff6f1;padding:16px;border-radius:12px}
+.course-photo img{border-radius:10px;max-width:100%;width:170px;height:114px;object-fit:contain;background:#deede4}
+.course-photo-tools{flex:1 1 270px;display:grid;justify-items:start;gap:10px}
+.course-photo [hidden]{display:none}
+.course-photo small,.course-note{color:#455f54;line-height:1.5;font-weight:400;font-size:14px;margin:0}
+.course-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#courseStatus{color:#96321e;overflow-wrap:anywhere;margin:0}
+#courseStatus:empty{display:none}
+.course-save{justify-content:end;border-top:1px solid var(--border);padding-top:14px}
+.course-save .btn{min-height:48px;white-space:normal}
+#deleteCourse{color:#9d311f;justify-self:start}
+@media(max-width:650px){
+ .course-meta{grid-template-columns:minmax(0,1fr)}
+ .course-save{gap:8px}
+ .course-save button{flex:1 1 110px;padding:10px 7px}
+ .catalog-row{grid-template-columns:76px minmax(0,1fr);gap:8px 14px}
+ .catalog-row img{align-self:start}
+ .catalog-row button{grid-column:2}
+ .course-photo img{width:100%;height:144px}
+}

@@ -5,7 +5,7 @@ import {slots} from './course';
 import {editableSections,feeQuote,legacyFee,validatedSettings,settingsSignature,normalizeFeeInput,received,due,studentCode,paymentState,financeLocked,canFinalize,MONGO_FREE_REFERENCE_BYTES,NEON_FREE_REFERENCE_BYTES,MAX_STORAGE,storageUsage,type StorageMetrics,type Finance,type SiteSettings} from './shared';
 import {compress} from './photo';
 type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
-type Summary={dueCount?:number;linkPending?:number;cleanupPending?:number;scheduleTime?:string;total:number;pending:number;approved:number;rejected:number;today:number;photoBytes:number;photos:number};
+import {dashboard,phoneMenu,type Summary} from './admin-home';
 const root=document.querySelector<HTMLElement>('#admin')!;
 let directPage=new URLSearchParams(location.search).get('edit');
 const directLanguage=new URLSearchParams(location.search).get('lang');
@@ -16,7 +16,7 @@ const escape=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 const $=<T extends HTMLElement=HTMLElement>(s:string)=>document.querySelector<T>(s)!;
 let batchFilter='';
 let gridMode=false;let selected='Overview',page=1,q='',status='',students:Student[]=[],total=0;
-const pageRoutes:Record<string,string>={Overview:'overview',Students:'students',Payments:'payments','Website editor':'website-editor',Storage:'storage'};
+const pageRoutes:Record<string,string>={Overview:'overview',Students:'students',Payments:'payments',Courses:'courses','Website editor':'website-editor',Storage:'storage'};
 const routeForPage=(key:string)=>'/admin/'+pageRoutes[key]+'/';
 function pageFromLocation(){
  const path=location.pathname.replace(/\/+$/,'');
@@ -27,7 +27,7 @@ let loadRevision=0;
 let editorDirty=()=>false;
 let disposeStudio=()=>{};
 function canLeaveEditor(){
- return !editorDirty()||window.confirm('Leave the editor and discard unpublished changes?');
+ return !editorDirty()||window.confirm(selected==='Courses'?'Leave Courses and discard unsaved changes?':'Leave the editor and discard unpublished changes?');
 }
 async function navigate(next:string){if(!Object.hasOwn(pageRoutes,next)||!canLeaveEditor())return;selected=next;const route=routeForPage(next);if(location.pathname!==route||location.hash||location.search)history.pushState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});await load()}
 window.addEventListener('popstate',()=>{if(!document.querySelector('#view'))return;if(!canLeaveEditor()){history.pushState(null,'',routeForPage(selected));return}[...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse().forEach(d=>d.close('cancel'));selected=pageFromLocation();const route=routeForPage(selected);if(location.pathname!==route||location.hash||location.search)history.replaceState(null,'',route);frame();window.scrollTo({top:0,behavior:'instant'});void load()});
@@ -52,13 +52,14 @@ function confirmAction(options:ConfirmOptions):Promise<boolean>{
 let toastTimer:number|undefined;
 function notify(message:string,warning=false){document.querySelector('.admin-toast')?.remove();if(toastTimer!==undefined)window.clearTimeout(toastTimer);const toast=document.createElement('div');toast.className='admin-toast'+(warning?' warning':'');toast.setAttribute('role','status');const mark=document.createElement('span');mark.className='toast-mark';mark.setAttribute('aria-hidden','true');mark.textContent=warning?'!':'✓';const text=document.createElement('span');text.textContent=message;const dismiss=document.createElement('button');dismiss.type='button';dismiss.setAttribute('aria-label','Dismiss notification');dismiss.textContent='×';dismiss.onclick=()=>toast.remove();toast.append(mark,text,dismiss);document.body.append(toast);toastTimer=window.setTimeout(()=>toast.remove(),5500)}
 
-async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{const r=await fetch('/api/'+route,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,cache:'no-store'});const a=await r.json().catch(()=>({error:'Service unavailable'}));if(!r.ok)throw Error(a.error||'Something went wrong');return a}
-const brand='<div class="brand"><img src="/al-misbah-logo.svg" alt="Al Misbah logo"><div>AL MISBAH<small>ADMINISTRATION</small></div></div>';
+async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{const r=await fetch('/api/'+route,{method,credentials:'same-origin',headers:data&&!(data instanceof FormData)?{'Content-Type':'application/json'}:{},body:data instanceof FormData?data:data?JSON.stringify(data):undefined,cache:'no-store'});const a=await r.json().catch(()=>({error:'Service unavailable'}));if(!r.ok)throw Error(a.error||'Something went wrong');return a}
+const brand='<div class="brand"><img src="/al-misbah-logo.svg" alt="Al Misbah logo"><div>Al Misbah<small>ADMIN</small></div></div>';
 function viewHeading(){
  const headings:Record<string,[string,string,string]>={
   'Overview':['Overview','Assalamu Alaikum','Manage Al Misbah admissions in one place.'],
   'Students':['Admissions','Students','Review applications, inspect profiles and update admission status.'],
   'Payments':['Finance','Payments & earnings','Record fees received on WhatsApp and check remaining balances.'],
+  'Courses':['Course catalogue','Courses','Manage additional courses on Home and Course. Students enquire on WhatsApp.'],
   'Website editor':['Content studio','Website editor','Edit sections and preview changes before publishing.'],
   'Storage':['Database','Storage overview','Live capacity, database allocation and file usage.']
  };
@@ -84,6 +85,8 @@ function loader(label:string){
   body='<div class="panel"><div class="toolbar">'+placeholder('search')+placeholder('tool').repeat(4)+'</div>'+(gridMode?'<div class="student-grid">'+card.repeat(8)+'</div>':pendingRows())+'</div>';
  }else if(selected==='Payments'){
   body=stats(true)+'<section class="panel rev-panel">'+placeholder('title')+tools+placeholder('field')+'<div class="rev-scroll"><div class="rev-canvas">'+placeholder('chart')+'</div></div></section>';
+ }else if(selected==='Courses'){
+  body='<div class="panel">'+placeholder('tool')+placeholder('field').repeat(3)+'</div>';
  }else if(selected==='Website editor'){
   return pendingLayout(label,'<div class="panel studio-loading">'+placeholder('title')+placeholder('field').repeat(8)+'</div>');
  }else if(selected==='Storage'){
@@ -98,7 +101,21 @@ function login(message='',ready=true){if(location.pathname.replace(/\/+$/,'')!==
  const setVisible=(show:boolean)=>{password.type=show?'text':'password';eye.innerHTML=show?eyeOffIcon:eyeIcon;eye.setAttribute('aria-label',show?'Hide password':'Show password');eye.setAttribute('aria-pressed',String(show));eye.title=show?'Hide password':'Show password'};
  setVisible(false);eye.onclick=()=>setVisible(password.type==='password');
  $('#login').addEventListener('submit',async e=>{e.preventDefault();setVisible(false);const f=new FormData(e.target as HTMLFormElement),b=$<HTMLButtonElement>('#signIn');if(b.disabled)return;b.disabled=true;b.classList.add('is-loading');b.setAttribute('aria-busy','true');b.textContent='Signing in…';try{await api('admin/login','POST',Object.fromEntries(f));await shell();}catch(e){$('#message').textContent=(e as Error).message;b.disabled=false;b.classList.remove('is-loading');b.removeAttribute('aria-busy');b.textContent='Sign in'}})}
-function frame(){disposeStudio();root.innerHTML='<div class="shell"><aside class="sidebar">'+brand+'<div class="nav">'+['Overview','Students','Payments','Website editor','Storage'].map(n=>'<button data-page="'+n+'" class="'+(n===selected?'active':'')+'">'+n+'</button>').join('')+'<a class="nav-chat" href="/admin/chat/">Chat</a></div><div class="sidebar-actions"><a href="/">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside><main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main></div>';document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));$('#logout').onclick=async()=>{if(!canLeaveEditor())return;try{await api('admin/logout','POST');editorHint(false);disposeStudio();loadRevision++;history.replaceState(null,'','/admin/login/');login()}catch(e){$('#message').textContent=(e as Error).message}};}
+function frame(){
+ disposeStudio();
+ root.innerHTML='<div class="shell"><aside class="sidebar">'+brand+'<button class="account-menu" data-tab="More" aria-label="Account menu" aria-haspopup="dialog">AM</button><div class="nav">'+Object.keys(pageRoutes).map(n=>'<button data-page="'+n+'" class="'+(n===selected?'active':'')+'">'+n+'</button>').join('')+'<a class="nav-chat" href="/admin/chat/">Chat</a></div><div class="sidebar-actions"><a href="/">Website ↗</a><button class="btn secondary" id="logout">Sign out</button></div></aside><main class="main"><div id="view"></div><p class="message" id="message" role="status"></p></main>'+phoneMenu(selected)+'</div>';
+ const more=$<HTMLDialogElement>('.admin-more');
+ more.onclick=e=>{if(e.target===more)more.close()};
+ for(const tab of root.querySelectorAll<HTMLButtonElement>('[data-tab]')){
+  tab.onclick=()=>{
+   const target=tab.dataset.tab!;
+   if(target==='More'){more.showModal();return}
+   if(more.open)more.close();
+   if(target==='logout'){$('#logout').click();return}
+   void navigate(target);
+  };
+ }
+ document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));$('#logout').onclick=async()=>{if(!canLeaveEditor())return;try{await api('admin/logout','POST');editorHint(false);disposeStudio();loadRevision++;history.replaceState(null,'','/admin/login/');login()}catch(e){$('#message').textContent=(e as Error).message}};}
 const heading=(eyebrow:string,title:string,desc:string)=>'<div class="top"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1><p>'+desc+'</p></div></div>';
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');
 const pill=(s:string)=>'<span class="pill '+escape(s)+'">'+escape(s)+'</span>';
@@ -339,23 +356,23 @@ async function financeProfile(s:Student,successMessage=""){
  });
 
 }
-async function overview(rev:number){const [s,list]=await Promise.all([api<Summary>('admin/summary'),api<{items:Student[]}>('admin/students?page=1')]);if(rev!==loadRevision)return;$('#view').innerHTML=viewHeading()+'<div class="stats">'+[['Total students',s.total],['Pending',s.pending],['Approved',s.approved],['Last 24 hours',s.today]].map(([l,v])=>'<div class="card"><div class="stat-label">'+l+'</div><div class="stat-value">'+v+'</div></div>').join('')+'</div><div class="student-tools"><button class="btn" id="overviewPayment">+ Add payment</button><button class="btn secondary" id="newApps">Pending applications</button><button class="btn secondary" id="pendingLinks">Class links to send</button></div><div class="panel"><h2>Recent applications</h2>'+table(list.items.slice(0,8))+'</div>';bindRows(list.items);
- const actions=$('#overviewPayment').parentElement!;
- const schedule=document.createElement('section');
- schedule.className='daily-plan';
- schedule.innerHTML='<div><span>Class schedule · IST</span><strong>'+escape(s.scheduleTime||'Timings to be confirmed')+'</strong></div><a href="/schedule/" target="_blank" rel="noopener">View schedule ↗</a>';
- actions.before(schedule);
- const countLabel=(label:string,count?:number)=>label+(typeof count==='number'?' · '+count:'');
- $('#pendingLinks').textContent=countLabel('Class links to send',s.linkPending);
- $('#newApps').textContent=countLabel('Pending applications',s.pending);
- const queue=(label:string,go:()=>void)=>{
-  const b=document.createElement('button');b.className='btn secondary';b.textContent=label;b.onclick=go;actions.append(b);
- };
+async function overview(rev:number){
+ const [s,list]=await Promise.all([api<Summary>('admin/summary'),api<{items:Student[]}>('admin/students?page=1')]);
+ if(rev!==loadRevision)return;
+ $('#view').innerHTML=dashboard(s,escape)+'<div class="panel"><h2>Recent applications</h2>'+table(list.items.slice(0,8))+'</div>';
+ bindRows(list.items);
  const show=(filter:string)=>{q='';batchFilter='';page=1;status=filter;void navigate('Students')};
- queue(countLabel('Balance due',s.dueCount),()=>show('due'));
- queue('Corrections',()=>show('correction'));
- if(s.cleanupPending)queue(countLabel('Photo cleanup',s.cleanupPending),()=>void navigate('Storage'));
- $('#newApps').onclick=()=>show('pending');$('#pendingLinks').onclick=()=>show('link-pending');$('#overviewPayment').onclick=openPaymentSearch;
+ $('#newApps').onclick=()=>show('pending');
+ $('#pendingLinks').onclick=()=>show('link-pending');
+ $('#pendingDues').onclick=()=>show('due');
+ $('#pendingChanges').onclick=()=>show('correction');
+ $('#overviewPayment').onclick=openPaymentSearch;
+ $('#quickCourse').onclick=async()=>{
+  await navigate('Courses');
+  if(selected==='Courses')$('#addCourse')?.click();
+ };
+ $('#quickEditor').onclick=()=>void navigate('Website editor');
+ if(s.cleanupPending)$('#cleanPhotos').onclick=()=>void navigate('Storage');
 }
 async function list(rev:number){const r=await api<{items:Student[];total:number;page:number}>('admin/students?'+new URLSearchParams({q,status,batch:batchFilter,page:String(page)}));if(rev!==loadRevision)return;students=r.items;total=r.total;$('#view').innerHTML=viewHeading()+'<div class="panel"><div class="toolbar"><input id="search" aria-label="Search students by name, ID or number" placeholder="Search name, ID or number" value="'+escape(q)+'"><select id="filter" aria-label="Filter by admission status" style="width:auto">'+['','pending','approved','rejected','link-pending','due','correction'].map(s=>'<option value="'+s+'" '+(s===status?'selected':'')+'>'+(s==='link-pending'?'Link pending':s==='due'?'Balance due':s==='correction'?'Correction needed':s?s[0].toUpperCase()+s.slice(1):'All statuses')+'</option>').join('')+'</select><select id="batchFilter" aria-label="Filter by session">'+['',...slots,'Either','Afternoon','Both'].map(b=>'<option value="'+b+'" '+(b===batchFilter?'selected':'')+'>'+(b||'All sessions')+'</option>').join('')+'</select><button class="btn secondary" id="applyFilter">Search</button><div class="segmented"><button id="tableMode" class="'+(!gridMode?'on':'')+'">☷ List</button><button id="gridMode" class="'+(gridMode?'on':'')+'">▦ Grid</button></div><select id="exportFormat" aria-label="Export format"><option value="csv">Google Sheets / CSV</option><option value="excel">Excel (.xlsx)</option><option value="word">Word (.docx)</option><option value="pdf">PDF (Save as PDF)</option><option value="print">Print</option></select><button class="btn" id="export">Export ↓</button></div>'+(gridMode?cards(students):table(students))+'<div class="toolbar"><button class="btn secondary" id="prev" '+(page<=1?'disabled':'')+'>Previous</button><span class="muted">Page '+page+' · '+total+' records</span><button class="btn secondary" id="next" '+(page*50>=total?'disabled':'')+'>Next</button></div></div>';bindRows(students);$('#tableMode').onclick=()=>{gridMode=false;void load()};$('#gridMode').onclick=()=>{gridMode=true;void load()};$('#applyFilter').onclick=()=>{q=$<HTMLInputElement>('#search').value;status=$<HTMLSelectElement>('#filter').value;batchFilter=$<HTMLSelectElement>('#batchFilter').value;page=1;void load()};$('#search').onkeydown=e=>{if(e.key==='Enter')$('#applyFilter').click()};$('#batchFilter').onchange=$('#filter').onchange=()=>$('#applyFilter').click();$('#prev').onclick=()=>{page--;void load()};$('#next').onclick=()=>{page++;void load()};$('#export').onclick=()=>reviewExport(rev);
 }
@@ -718,7 +735,7 @@ async function editor(rev:number){
    }
    signal('image');
    if(rev!==loadRevision)return;
-   livePhoto='/cover-480.webp?update='+Date.now();clearPhoto();
+   livePhoto='/classroom-512.webp?update='+Date.now();clearPhoto();
    studio.refresh();
    photoStatus.textContent=reset?'Original photo restored.':'Photo published.';
   }catch(e){photoStatus.textContent=(e as Error).message}
@@ -759,7 +776,21 @@ async function storage(rev:number){
  $('.storage-toolbar').after(cleanup);
  $('#refreshStorage').onclick=()=>void load();
 }
-async function load(){const rev=++loadRevision;try{$('#view').innerHTML=loader('Loading '+selected.toLowerCase()+'…');$('#message').textContent='';if(selected==='Overview')await overview(rev);else if(selected==='Students')await list(rev);else if(selected==='Payments')await payments(rev);else if(selected==='Website editor')await editor(rev);else await storage(rev)}catch(e){if(rev!==loadRevision)return;$('#view').innerHTML='<div class="panel"><h2>Unable to load data</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retry">Retry</button></div>';$('#retry').onclick=()=>void load()}}
+async function courseManager(rev:number){
+ const [{mountCourses},records]=await Promise.all([import('./admin-courses'),api('admin/courses')]);
+ if(rev!==loadRevision)return;
+ const view=$('#view');
+ view.innerHTML=viewHeading()+'<div class="course-manager"></div>';
+ const manager=mountCourses($('.course-manager'),records.items,{
+  save:(method,data)=>api('admin/courses',method,data),notify,confirm:confirmAction
+ });
+ editorDirty=manager.dirty;
+ window.onbeforeunload=()=>editorDirty()?'Unsaved course':undefined;
+ disposeStudio=()=>{
+  manager.dispose();editorDirty=()=>false;window.onbeforeunload=null;disposeStudio=()=>{};
+ };
+}
+async function load(){const rev=++loadRevision;try{$('#view').innerHTML=loader('Loading '+selected.toLowerCase()+'…');$('#message').textContent='';if(selected==='Overview')await overview(rev);else if(selected==='Students')await list(rev);else if(selected==='Payments')await payments(rev);else if(selected==='Courses')await courseManager(rev);else if(selected==='Website editor')await editor(rev);else await storage(rev)}catch(e){if(rev!==loadRevision)return;$('#view').innerHTML='<div class="panel"><h2>Unable to load data</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retry">Retry</button></div>';$('#retry').onclick=()=>void load()}}
 async function shell(){
  if(location.pathname.replace(/\/+$/,'')==='/admin/login'&&new URLSearchParams(location.search).get('next')==='chat'){
   location.replace('/admin/chat/');

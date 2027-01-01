@@ -32,7 +32,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*", "/cover-320.webp", "/cover-480.webp", "/cover-640.webp", "/ashrafia.webp"
+      "/api/*", "/phone-420.webp", "/phone-780.webp", "/phone-1120.webp", "/classroom-512.webp", "/classroom-864.webp", "/classroom-1280.webp", "/classroom-1706.webp", "/cover-320.webp", "/cover-480.webp", "/cover-640.webp", "/ashrafia.webp"
     ]
   },
   "workers_dev": true,

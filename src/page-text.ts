@@ -1,6 +1,6 @@
 // Only static copy is editable. Never snapshot a student's input, financial
 // figures, signed-in identity, private messages or account-specific details.
-const exclude='script,style,svg,textarea,code,noscript,pre,template,#chapter-index,.more-context,[data-pen-layer],[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
+const exclude='script,style,svg,textarea,code,noscript,pre,template,#chapter-index,.more-context,[data-pen-layer],[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],[data-join-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
 type Entry={key:string;original:string;value:string;node:Text};
 const originals=new WeakMap<Text,{original:string;last:string}>();
 let copy:Record<string,string>={},entries:Entry[]=[];
@@ -12,6 +12,22 @@ function code(value:string){
  for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);
  return (h>>>0).toString(36);
 }
+// Published inline edits are keyed by the original template text. Keep the
+// existing keys for renamed labels so they can still be reset in the editor.
+const previousLabels=new Map([
+ ['Understand Islam.','Learn your Deen.'],
+ ['Live it daily.','Live it every day.'],
+ ['30-day Foundation Course','30-Day Islamic Foundation Course'],
+ ['Learn the essentials of faith, prayer and daily life, with time for your questions.','Practical Islamic lessons for school and college students, with time for your questions every day.'],
+ ['Courses','Course'],
+ ['Explore lessons','Read sample lesson'],
+ ['Full syllabus','See more'],
+ ['Choose one class time','Choose your batch'],
+ ['Continue','Apply for selected batch'],
+ ['Join class','Join your Zoom class'],
+ ['Request Zoom link','Request Zoom link on WhatsApp'],
+ ['My journey','About me']
+]);
 function scan(){
  scheduled=false;
  const scope=document.querySelector('#app,#chat')||document.body;
@@ -31,7 +47,15 @@ function scan(){
   if(!/\p{L}/u.test(original)||original.length>4000||original.includes('₹'))continue;
   const dialog=parent.closest<HTMLElement>('dialog,.lesson-reader,.journey .chapters');
   const area=dialog?.matches('.chapters')?'dialogjourney':dialog?'dialog'+(dialog.dataset.lessonIndex||dialog.className):parent.closest('header,footer,section,form,article')?.id||parent.closest('header,footer,main')?.tagName||'page';
-  const token=code([area,parent.tagName,original].join('|'));
+  let seed=original;
+  if(document.documentElement.lang==='en'){
+   if(original==='Join class'&&parent.tagName!=='H1')seed=original;
+   else if(original==='Request Zoom link'&&slug!=='join-class')seed=original;
+   else if(original==='Apply for admission'&&slug==='fees'&&parent.tagName==='H1')seed='Course admission';
+   else if(original==='Islamic Foundation Course'&&parent.tagName==='P'&&['fees','admission'].includes(slug))seed='30 days · Live on Zoom';
+   else seed=previousLabels.get(original)??original;
+  }
+  const token=code([area,parent.tagName,seed].join('|'));
   const num=counts.get(token)||0;counts.set(token,num+1);
   const key=prefix+token+'-'+num;
   const value=copy[key]||original;

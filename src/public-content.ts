@@ -88,6 +88,10 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  if(moonNote)moonNote.hidden=!!c.startDate;
  const note=$('#zoom p:nth-of-type(1)');
  if(note)note.hidden=!!c.startDate&&!c.copy.scheduleDate;
+ for(const slot of ['Morning','Night'] as const){
+  const readout=$('[data-join-time="'+slot+'"]');
+  if(readout)readout.textContent=sessionTime(c.course,slot);
+ }
  const time=$('[data-home-time]');
  if(time){
   const slots=['Morning','Night'] as const;
@@ -112,6 +116,7 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  const unavailable=lang==='hi'?'दाख़िले की जानकारी अभी उपलब्ध नहीं है':lang==='ur'?'داخلے کی معلومات فی الحال دستیاب نہیں':'Admission status unavailable';
  const promo=offline?unavailable:closed?(c.copy.closedReason||fallback):c.copy.heroOffer||offer||label;
  set('.hero .limit',promo);
+ $('.hero .limit')?.classList.toggle('standard-open',promo===label);
  set('#fees .split>div:first-child .tag',promo);
 
 

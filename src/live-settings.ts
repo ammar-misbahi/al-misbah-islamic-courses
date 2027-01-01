@@ -1,13 +1,17 @@
 import type {SiteSettings} from './shared';
+import type {CourseListing} from './catalog';
 
-export type PublicConfig=SiteSettings & {ready:boolean;country?:string;coverRevision?:string};
+export type PublicConfig=SiteSettings & {ready:boolean;country?:string;coverRevision?:string;listings?:CourseListing[]};
 export const previewMode=window.parent!==window&&new URLSearchParams(location.search).has('editorPreview');
 
 function refreshCover(){
  const hero=document.querySelector<HTMLImageElement>('.campus>img');
  if(!hero)return;
  const version=Date.now();
- hero.srcset=`/cover-320.webp?update=${version} 320w, /cover-480.webp?update=${version} 480w, /cover-640.webp?update=${version} 640w, /ashrafia.webp?cover=1&update=${version} 864w`;
+ for(const source of [hero,hero.parentElement?.querySelector('source')]){
+  if(!source)continue;
+  source.srcset=source.srcset.replace(/\.webp(?:\?update=\d+)?/g,'.webp?update='+version);
+ }
 }
 
 export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
