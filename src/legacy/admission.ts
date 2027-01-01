@@ -60,14 +60,14 @@ function bindApplication(){
  el('readPrivacy').onclick=()=>el('privacy').click()
 
 }
-function learning(topics){
-return `<section class="wrap learn"><div class="center"><h2>${tr('Why Al Misbah?|المصباح کیوں؟|अल मिस्बाह क्यों?')}</h2></div>
+function learning(action){
+return `<section class="wrap learn"><div class="section-title"><h2>${tr('Why Al Misbah?|المصباح کیوں؟|अल मिस्बाह क्यों?')}</h2>${action}</div>
 <div class="reasons">${[
 ['Study with a Mufti|مفتی سے پڑھیے|मुफ़्ती से सीखें','15 years of study at Al Jamiatul Ashrafia|جامعہ اشرفیہ میں ۱۵ سال کی تعلیم|जामिया अशरफ़िया में 15 साल की तालीम'],
 ['Practise daily worship|عبادت کی عملی مشق|इबादत की मश्क़','Follow demonstrations of wudu and salah.|وضو اور نماز عملی طور پر سمجھیں۔|वुज़ू और नमाज़ करके समझें।'],
 ['Ask questions daily|روزانہ سوالات|रोज़ सवाल पूछें','Bring questions from school, home or online life.|اسکول، گھر اور آن لائن زندگی کے مسائل پوچھیں۔|स्कूल, घर और ऑनलाइन ज़िंदगी के सवाल पूछें।']
 ].map(([x,y])=>`<div><h3>${tr(x)}</h3><p>${tr(y)}</p></div>`).join('')}</div>
-<div class="sample"><img src="/2.webp" alt="" loading="lazy"><div><div class="tag">${tr('Sample lesson|نمونہ سبق|नमूना सबक़')}</div><h3>${t(topics[2][2],topics[2][3])}</h3><button class="under" data-topic="2" aria-haspopup="dialog">${tr('Read the lesson|سبق پڑھیں|सबक़ पढ़ें')}</button></div></div></section>`
+</section>`
 }
 function dailyQuestions(){
  return tr('Every class includes time for your questions. You can ask about any Islamic topic, even if it falls outside the day’s lesson. The teacher will answer your questions, checking sources first when needed.|ہر کلاس میں آپ کے سوالات کے لیے وقت رکھا گیا ہے۔ آپ کسی بھی اسلامی موضوع پر سوال پوچھ سکتے ہیں، چاہے اس کا تعلق آج کے سبق سے نہ ہو۔ استاد آپ کے سوالات کے جواب دیں گے۔ جہاں تحقیق کی ضرورت ہو گی، وہاں پہلے حوالوں کی جانچ کی جائے گی۔|हर क्लास में आपके सवालों के लिए वक़्त रखा गया है। आप किसी भी इस्लामी विषय पर सवाल पूछ सकते हैं, भले ही उसका ताल्लुक़ आज के सबक़ से न हो। उस्ताद आपके सवालों के जवाब देंगे। जहाँ तहक़ीक़ की ज़रूरत होगी, वहाँ पहले हवाले जाँचे जाएँगे।')
@@ -83,7 +83,7 @@ function roadmap(topics){
  [-1,'28–30','Review the key lessons, clarify doubts and discuss remaining questions.|اہم اسباق کی دہرائی کریں اور باقی سوالات کے جوابات حاصل کریں۔|अहम सबक़ दोहराएँ, उलझनें दूर करें और बाक़ी सवालों के जवाब पाएँ।']
  ];
  return `<section class="wrap plan" id="roadmap"><h2>${tr('30-day learning plan|۳۰ دن کا تعلیمی منصوبہ|30 दिन का प्लान')}</h2><p>${tr('Follow the course step by step, from essential beliefs to everyday Islamic practice. This schedule is suggested; the teacher will confirm the order in class.|ضروری عقائد سے روزمرہ اسلامی عمل تک مرحلہ وار سیکھیں۔ یہ مجوزہ ترتیب ہے، حتمی ترتیب استاد کلاس میں بتائیں گے۔|ज़रूरी अक़ायद से रोज़मर्रा के इस्लामी अमल तक धीरे-धीरे सीखें। यह प्रस्तावित क्रम है, उस्ताद क्लास में इसकी पुष्टि करेंगे।')}</p>
- <ol class="roadmap-list">${stages.map(([n,days,description])=>`<li class="roadmap-stage"><div class="roadmap-days"><span>${tr('Days|دن|दिन')}</span><bdi dir="ltr">${days}</bdi></div><div class="roadmap-detail"><h3>${n<0?tr('Revision and Q&A|دہرائی اور سوال و جواب|दोहराई और सवाल-जवाब'):t(topics[n][0],topics[n][1])}</h3><p>${tr(description)}</p></div>${n<0?'':`<button type="button" class="roadmap-open" data-topic="${n}" aria-haspopup="dialog" aria-label="${tr('View lesson details|سبق کی تفصیل|सबक़ की जानकारी')} — ${t(topics[n][0],topics[n][1])}"><span aria-hidden="true">→</span></button>`}</li>`).join('')}</ol>
+ <ol class="roadmap-list">${stages.map(([n,days,description])=>`<li class="roadmap-stage"><div class="roadmap-days"><span>${tr('Days|دن|दिन')}</span><bdi dir="ltr">${days}</bdi></div><div class="roadmap-detail"><h3>${n<0?tr('Revision and Q&A|دہرائی اور سوال و جواب|दोहराई और सवाल-जवाब'):t(topics[n][0],topics[n][1])}</h3><p>${tr(description)}</p></div>${n<0?'':`<button type="button" class="roadmap-open" data-topic="${n}" aria-expanded="false" aria-label="${tr('View lesson details|سبق کی تفصیل|सबक़ की जानकारी')} — ${t(topics[n][0],topics[n][1])}"><span aria-hidden="true">→</span></button>`}</li>`).join('')}</ol>
  <div class="daily-qa"><h3>${tr('Daily Q&A throughout the 30 days|تمام ۳۰ دن روزانہ سوال و جواب|पूरे 30 दिन रोज़ सवाल-जवाब')}</h3><p>${dailyQuestions()}</p></div></section>`
 }
 function family(){

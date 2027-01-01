@@ -1,6 +1,6 @@
 // Only static copy is editable. Never snapshot a student's input, financial
 // figures, signed-in identity, private messages or account-specific details.
-const exclude='script,style,svg,textarea,code,noscript,pre,template,[data-pen-layer],[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
+const exclude='script,style,svg,textarea,code,noscript,pre,template,#chapter-index,.more-context,[data-pen-layer],[aria-hidden="true"],#countryCode,#batch option,.account-choice,#applicationStatus,#review,#availability,#selectedPlanPrice,#teachingMedium,#planDescription,[data-home-time],#chosenSession,[data-time],#planDiscount,#planRegularPrice,#planCurrentPrice,#planSavings,[data-start],#zoom .tag+b,.hero .limit,#fees .split>div:first-child .tag,#selectFeePlan+small,.review-application,.photo-preview,#receipt .details strong,#receipt .saving strong,#admin-announcement,#translation-hint,.error,[role=status],bdi,#chat .room,#chat .google';
 type Entry={key:string;original:string;value:string;node:Text};
 const originals=new WeakMap<Text,{original:string;last:string}>();
 let copy:Record<string,string>={},entries:Entry[]=[];
@@ -29,8 +29,8 @@ function scan(){
   }
   const original=info.original.trim();
   if(!/\p{L}/u.test(original)||original.length>4000||original.includes('₹'))continue;
-  const dialog=parent.closest('dialog');
-  const area=dialog?'dialog'+(dialog.dataset.lessonIndex||dialog.className):parent.closest('header,footer,section,form,article')?.id||parent.closest('header,footer,main')?.tagName||'page';
+  const dialog=parent.closest<HTMLElement>('dialog,.lesson-reader,.journey .chapters');
+  const area=dialog?.matches('.chapters')?'dialogjourney':dialog?'dialog'+(dialog.dataset.lessonIndex||dialog.className):parent.closest('header,footer,section,form,article')?.id||parent.closest('header,footer,main')?.tagName||'page';
   const token=code([area,parent.tagName,original].join('|'));
   const num=counts.get(token)||0;counts.set(token,num+1);
   const key=prefix+token+'-'+num;
@@ -69,6 +69,7 @@ function inspector(){
    const item=entries.find(entry=>entry.key===event.data.key);
    if(!item)return;
    const node=item.node.parentElement!;
+   node.dispatchEvent(new Event('reveal-copy',{bubbles:true}));
    const details=node.closest('details');if(details)details.open=true;
    node.scrollIntoView({block:'center'});
    node.animate([{outline:'3px solid #ecab38'},{outline:'3px solid transparent'}],1000);

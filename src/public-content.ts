@@ -67,20 +67,21 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
   original.value=next;
  }
 
- const topic=$<HTMLDialogElement>('dialog')?.dataset.lessonIndex;
+ const topic=$('.lesson-reader')?.dataset.lessonIndex;
  if(topic!==undefined){
-  set('dialog #heading',c.copy?.['topic'+topic+'Title']);
-  set('dialog .question',c.copy?.['topic'+topic+'Text']);
+  set('.lesson-reader h3',c.copy?.['topic'+topic+'Title']);
+  set('.lesson-reader .question',c.copy?.['topic'+topic+'Text']);
  }
  set('#fees .split>div:first-child .tag',c.copy?.heroOffer);
  for(const [key,,,selector] of editableSections)set(selector,c.copy?.[key]);
+ for(let i=0;i<3;i++){
+  const base='#questions details:nth-of-type('+(i+1)+') ';
+  set(base+'summary',c.copy?.['faq'+(i+3)+'Title']);
+  set(base+'p',c.copy?.['faq'+(i+3)+'Text']);
+ }
  set('.hero h1',c.headline);
  set('.hero .lead',c.description);
  set('[data-teacher-link]',c.copy.teacherName);
- for(let i=0;i<3;i++){
-  set('[data-lesson-name="'+i+'"]',c.copy['topic'+i+'Title']);
-  set('[data-lesson-example="'+i+'"]',c.copy['topic'+i+'Text']);
- }
  set('#zoom .tag + b',c.startDate);
  set('[data-start]',c.startDate);
  const moonNote=$('[data-moon-note]');
@@ -113,7 +114,7 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  set('.hero .limit',promo);
  set('#fees .split>div:first-child .tag',promo);
 
- set('dialog.journey #heading',c.copy?.teacherName);
+
  for(const button of document.querySelectorAll<HTMLElement>('.roadmap-open[data-topic]')){
   const index=button.dataset.topic;
   const title=$('#topics [data-topic="'+index+'"]')?.closest('article')?.querySelector('h3')?.textContent;
@@ -121,13 +122,13 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
   if(action&&title)button.setAttribute('aria-label',action+' — '+title);
  }
 
- if(!$('.mentor .bio')||!c.teacherBio)$('#admin-teacher-bio')?.remove();
+ if(!$('.mentor [data-bio-end]')||!c.teacherBio)$('#admin-teacher-bio')?.remove();
  else{
   let bio=$('#admin-teacher-bio');
   if(!bio){
    bio=document.createElement('small');
    bio.id='admin-teacher-bio';
-   $('.mentor .bio')?.before(bio);
+   $('.mentor [data-bio-end]')?.before(bio);
   }
   bio.textContent=c.teacherBio;
  }

@@ -43,7 +43,7 @@ await writeFile('dist/privacy-copy.js','export default '+policyJSON);
 const browser=[...source];
 browser[2]="const policyText=JSON.parse(document.getElementById('privacy-copy')?.textContent||'null')";
 await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
-await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
+await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts','src/legacy/reader.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
 const base=await readFile('index.html','utf8');
@@ -74,6 +74,12 @@ function pageSchema(subject,title){
  const json=JSON.stringify({'@context':'https://schema.org','@graph':nodes}).replace(/</g,'\\u003c');
  return '<script type="application/ld+json">'+json+'</script>';
 }
+// Pre-render the biography so it remains readable before client scripts load.
+const storySource=await readFile('src/legacy/stories.ts','utf8');
+const {code:storyModule}=await transform(storySource,{loader:'ts',format:'cjs'});
+const storyExports={};
+runInNewContext(storyModule,{module:storyExports});
+const englishProfile=storyExports.exports.profile[0];
 const urls=[];
 for(const [slug,title] of Object.entries(pages)){
  const pathname=slug?'/'+slug+'/':'/';
@@ -81,7 +87,7 @@ for(const [slug,title] of Object.entries(pages)){
  let markup='';
  const app={dataset:{},set innerHTML(value){markup=value;throw stop}};
  const document={documentElement:{},querySelectorAll:()=>[],querySelector(selector){if(selector==='#app')return app;throw Error(selector)}};
- try{runInNewContext(compiled.code,{document,URLSearchParams,location:{pathname,search:''},localStorage:{lang:'en',theme:'light'}},{timeout:3000})}
+ try{runInNewContext(compiled.code,{englishProfile,document,URLSearchParams,location:{pathname,search:''},localStorage:{lang:'en',theme:'light'}},{timeout:3000})}
  catch(error){if(error!==stop)throw error}
  if(!markup.includes('<main')||!markup.includes('<h1'))throw Error('Incomplete route '+pathname);
  let html=base.replace('<div id="app"></div>',()=>'<div id="app" data-prerendered="1">'+markup+'</div>');
