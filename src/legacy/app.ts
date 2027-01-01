@@ -11,8 +11,11 @@ const bleedingTypes=[
  ['Nifas','نفاس','निफ़ास','Postnatal bleeding','ولادت کے بعد خون','बच्चे के जन्म के बाद ख़ून'],
  ['Istihaza','استحاضہ','इस्तिहाज़ा','Bleeding outside haiz or nifas','حیض و نفاس کے علاوہ خون','हैज़ और निफ़ास के अलावा ख़ून']
 ]
+function productImage(alt=''){
+ return `<img class="menstrual-products" src="/menstrual-products.webp?v=10" width="1200" height="800" alt="${alt}" loading="lazy" decoding="async">`
+}
 function bleedingGraphic(){
- return `<figure class="bleeding-graphic"><img class="menstrual-products" src="/menstrual-products.webp?v=10" alt="${t('Sanitary pad, tampons, menstrual cup and an illustrative sample of menstrual bleeding','سینیٹری پیڈ، ٹیمپون، ماہواری کا کپ اور خون کی علامتی تصویر','सैनिटरी पैड, टैम्पॉन, मेंस्ट्रुअल कप और माहवारी के ख़ून का संकेत')}" loading="lazy"><div class="bleeding-legend"><p class="products-label">${t('Sanitary pad · Tampon · Menstrual cup','سینیٹری پیڈ • ٹیمپون • ماہواری کا کپ','सैनिटरी पैड · टैम्पॉन · मेंस्ट्रुअल कप')}</p><ul class="bleeding-types">${bleedingTypes.map(([a,b,c,d,e,f])=>`<li><strong>${t(a,b,c)}</strong><span>${t(d,e,f)}</span></li>`).join('')}</ul><figcaption>${t('Educational illustration. Appearance alone does not determine the ruling.','تعلیمی تصویر۔ صرف خون کی شکل سے حکم طے نہیں ہوتا۔','शैक्षिक चित्र। सिर्फ़ ख़ून की शक्ल से हुक्म तय नहीं होता।')}</figcaption></div></figure>`
+ return `<figure class="bleeding-graphic">${productImage(t('Sanitary pad, tampons, menstrual cup and an illustrative sample of menstrual bleeding','سینیٹری پیڈ، ٹیمپون، ماہواری کا کپ اور خون کی علامتی تصویر','सैनिटरी पैड, टैम्पॉन, मेंस्ट्रुअल कप और माहवारी के ख़ून का संकेत'))}<div class="bleeding-legend"><p class="products-label">${t('Sanitary pad · Tampon · Menstrual cup','سینیٹری پیڈ • ٹیمپون • ماہواری کا کپ','सैनिटरी पैड · टैम्पॉन · मेंस्ट्रुअल कप')}</p><ul class="bleeding-types">${bleedingTypes.map(([a,b,c,d,e,f])=>`<li><strong>${t(a,b,c)}</strong><span>${t(d,e,f)}</span></li>`).join('')}</ul><figcaption>${t('Educational illustration. Appearance alone does not determine the ruling.','تعلیمی تصویر۔ صرف خون کی شکل سے حکم طے نہیں ہوتا۔','शैक्षिक चित्र। सिर्फ़ ख़ून की शक्ल से हुक्म तय नहीं होता।')}</figcaption></div></figure>`
 }
 const bleedingHighlights=[
  ['Definitions & differences','تعریف اور فرق','पहचान और फ़र्क़'],
@@ -20,8 +23,18 @@ const bleedingHighlights=[
  ['Salah, fasting & ghusl','نماز، روزہ اور غسل','नमाज़, रोज़ा और ग़ुस्ल'],
  ['Practical examples & Q&A','عملی مثالیں اور سوال و جواب','अमली मिसालें और सवाल-जवाब']
 ]
-function bleedingCard(a,b,c,d,i){
- return `<article id="haiz-nifas-istihaza" class="bleeding-card"><div class="fiqh-intro"><h3>${tr('Islamic rulings on Haiz, Nifas and Istihaza|حیض، نفاس اور استحاضہ کے شرعی مسائل|हैज़, निफ़ास और इस्तिहाज़ा के शरई मसाइल')}</h3><p>${tr('In this lesson, we’ll explain the differences between these three conditions and teach the rules of purification, ghusl, prayer and fasting for each, using everyday examples.|اس سبق میں حیض، نفاس اور استحاضہ کا فرق سمجھایا جائے گا اور ہر حالت میں طہارت، غسل، نماز اور روزے کے شرعی مسائل آسان مثالوں سے پڑھائے جائیں گے۔|इस सबक़ में हैज़, निफ़ास और इस्तिहाज़ा का फ़र्क़ समझाया जाएगा। हर हालत में पाकी, ग़ुस्ल, नमाज़ और रोज़े के शरई मसाइल आसान मिसालों से पढ़ाए जाएँगे।')}</p></div><template class="lesson-extras">${bleedingGraphic()}<div class="bleeding-content"><h4>${t('What we will teach','ہم کیا پڑھائیں گے؟','हम क्या पढ़ाएँगे?')}</h4><ul class="bleeding-highlights">${bleedingHighlights.map(x=>`<li>${t(...x)}</li>`).join('')}</ul></div></template><div class="bleeding-content"><button class="read" data-topic="${i}" aria-expanded="false">${t('View lesson details','سبق کی تفصیل','और जानें')} <span>＋</span></button></div></article>`
+function lessonCard([a,b,c,d],i){
+ const fiqh=i===6
+ const title=fiqh?tr('Islamic rulings on Haiz, Nifas and Istihaza|حیض، نفاس اور استحاضہ کے شرعی مسائل|हैज़, निफ़ास और इस्तिहाज़ा के शरई मसाइल'):t(a,b)
+ const summary=fiqh?tr('In this lesson, we’ll explain the differences between these three conditions and teach the rules of purification, ghusl, prayer and fasting for each, using everyday examples.|اس سبق میں حیض، نفاس اور استحاضہ کا فرق سمجھایا جائے گا اور ہر حالت میں طہارت، غسل، نماز اور روزے کے شرعی مسائل آسان مثالوں سے پڑھائے جائیں گے۔|इस सबक़ में हैज़, निफ़ास और इस्तिहाज़ा का फ़र्क़ समझाया जाएगा। हर हालत में पाकी, ग़ुस्ल, नमाज़ और रोज़े के शरई मसाइल आसान मिसालों से पढ़ाए जाएँगे।'):t(c,d)
+ const image=fiqh?productImage():`<img loading="lazy" decoding="async" src="/${i}.webp" alt="">`
+ return `<article${fiqh?' id="haiz-nifas-istihaza" class="bleeding-card"':''}>
+  ${image}
+  <div><h3>${title}</h3><p>${summary}</p>
+   <button class="read" data-topic="${i}" aria-expanded="false">${t("View lesson details","سبق کی تفصیل","और जानें")} <span aria-hidden="true">＋</span></button>
+  </div>
+  ${fiqh?`<template class="lesson-extras">${bleedingGraphic()}<div class="bleeding-content"><h4>${t('What we will teach','ہم کیا پڑھائیں گے؟','हम क्या पढ़ाएँगे?')}</h4><ul class="bleeding-highlights">${bleedingHighlights.map(x=>`<li>${t(...x)}</li>`).join('')}</ul></div></template>`:''}
+ </article>`
 }
 const themeLabel=()=>dark?t('Light mode','روشن موڈ'):t('Dark mode','ڈارک موڈ')
 const themeGlyph=()=>dark?icon('M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1'):icon('M21 14A9.6 9.6 0 0 1 10 3 9.4 9.4 0 1 0 21 14Z')
@@ -73,7 +86,7 @@ ${portrait}
    schedule:()=>`<section id="zoom" class="schedule wrap"><div class="row"><div><div class="tag">${t("Zoom classroom","زوم کلاس","ज़ूम क्लास")}</div><b>${t('Starts 1 Ramadan','آغاز یکم رمضان سے')}</b><p>${t('Expected 9 February 2027 in India, subject to moon sighting.','بھارت میں متوقع تاریخ ۹ فروری ۲۰۲۷ ہے۔ حتمی تاریخ چاند دیکھ کر طے ہوگی۔','भारत में 9 फ़रवरी 2027 से शुरू होने की उम्मीद है। तारीख़ चाँद दिखने पर तय होगी।')}</p><p></p></div>
 <div class="schedule-choices">${sessionCards('schedule')}</div></div></section>`,
    topics:(action='',plan='')=>`<section class="wrap" id="topics"><div class="section-title"><h2>${t('What you’ll learn','آپ کیا سیکھیں گے؟')}</h2>${action}</div>${plan}
-<div class="grid">${topics.map(([a,b,c,d],i)=>i===6?bleedingCard(a,b,c,d,i):`<article><img loading="lazy" decoding="async" src="/${i}.webp" alt=""><div><h3>${t(a,b)}</h3><p>${t(c,d)}</p><button class="read" data-topic="${i}" aria-expanded="false">${t("View lesson details","سبق کی تفصیل","और जानें")} <span>＋</span></button></div></article>`).join('')}</div></section>`,
+<div class="grid">${topics.map(lessonCard).join('')}</div></section>`,
    fees:()=>`<section id="fees" class="price"><div class="wrap split"><div><div class="tag">${t('Course fees','کورس فیس')}</div><h2>${tr('One session per day|روزانہ ایک کلاس|रोज़ एक क्लास')}</h2>
 <p>${tr('Choose a time for all 30 days. If either time works, your teacher will assign you one batch.|۳۰ دن کے لیے ایک وقت منتخب کریں۔ اگر دونوں وقت مناسب ہوں تو استاد ایک کلاس طے کریں گے۔|30 दिनों के लिए एक समय चुनें। अगर दोनों समय ठीक हैं तो उस्ताद एक बैच तय करेंगे।')}</p>
 <p>${tr('After you apply, confirm your place on WhatsApp before paying via the teacher’s QR code.|درخواست کے بعد فیس دینے سے پہلے واٹس ایپ پر اپنی سیٹ اور استاد کے کیو آر کوڈ کی تصدیق کریں۔|आवेदन के बाद WhatsApp पर अपनी सीट पक्की करें। फिर उस्ताद के QR कोड से भुगतान करें।')}</p>
@@ -174,9 +187,31 @@ document.querySelector('#privacy').onclick=()=>show(-1)
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 const main=document.querySelector('main')
 if(main.querySelector('#topics,#about-me,[data-disclose]')){
- const init=()=>import('/reader.js?v=1').then(({attach})=>{
-  if(main.isConnected)attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup,signal:menuListeners.signal})
+ // The cards are visible while the reader chunk downloads. Keep the latest
+ // activation, unless the student navigates away before it is ready.
+ let pending
+ function clearPending(){
+  pending?.removeAttribute('aria-busy')
+  pending=null
+ }
+ function queueLesson(event){
+  clearPending()
+  pending=event.target.closest('button[data-topic]')
+  pending?.setAttribute('aria-busy','true')
+ }
+ const signal=menuListeners.signal
+ main.addEventListener('click',queueLesson,{signal})
+ window.addEventListener('hashchange',clearPending,{signal})
+ const init=()=>import('/reader.js?v=2').then(({attach})=>{
+  if(!main.isConnected||signal.aborted)return
+  main.removeEventListener('click',queueLesson)
+  window.removeEventListener('hashchange',clearPending)
+  attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup,signal})
+  const target=pending
+  clearPending()
+  target?.click()
  }).catch(()=>{
+  clearPending()
   if(!main.isConnected)return
   const btn=document.createElement('button')
   btn.className='btn';btn.textContent=t('Retry','دوبارہ کوشش کریں','फिर कोशिश करें')

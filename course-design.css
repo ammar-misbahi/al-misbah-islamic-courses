@@ -283,13 +283,16 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 #topics .grid>article:has(button[aria-expanded=true]) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
 #topics .read { min-height:44px; width:100%; gap:6px; line-height:1.3; text-align:start }
 .read[aria-expanded=true] span { transform:rotate(45deg) }
-#topics .grid>article:focus-within { outline:2px solid var(--accent); outline-offset:3px }
+#topics .grid>article:has(.read:focus-visible) { outline:2px solid var(--accent); outline-offset:3px }
 .card-outline {
  position:absolute; top:0; left:0; pointer-events:none; z-index:3; opacity:0; border-radius:14px;
- box-shadow:0 0 0 2px #c89436,0 0 0 5px #d9aa4433,0 9px 24px #72521025;
- transition:opacity .14s ease
+ box-shadow:0 0 0 2px #c89436,0 0 0 4px #d9aa4426;
+ transition:opacity .12s ease-out
 }
-.card-outline.on { opacity:1; transition:transform .28s cubic-bezier(.22,.75,.2,1),height .25s,width .25s,opacity .12s }
+.card-outline.on { opacity:1 }
+@media (prefers-reduced-motion:no-preference) {
+ .card-outline.slide { transition:transform .18s cubic-bezier(.22,.78,.28,1),opacity .12s ease-out }
+}
 #topics .lesson-reader { grid-column:1/-1; min-width:0; background:var(--panel); border:1px solid var(--rule); border-radius:17px; padding:clamp(20px,3.5vw,48px); outline:none; box-shadow:0 6px 22px #4339130b }
 #topics .lesson-reader>*:not(.reader-close) { max-width:850px; margin-inline:auto }
 #topics .lesson-reader h3 { font-size:clamp(26px,3vw,40px); margin-block:0 12px; color:var(--ink); padding-inline-end:44px }
@@ -368,11 +371,14 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
 /* Section links keep their own place when a translation wraps. */
 #topics .read:hover,#topics .read:focus { box-shadow:none; filter:none; text-decoration:none }
 #topics .read:focus-visible { outline:0 }
-#topics .bleeding-card { display:flex; flex-direction:row; background:#093d2d; align-items:center; padding:18px 24px; gap:20px }
-#topics .bleeding-card .fiqh-intro { border:none; background:none; padding:0 }
-#topics .bleeding-card .fiqh-intro p { margin:6px 0 0 }
-#topics .bleeding-card .bleeding-content { flex:0 0 auto; padding:0; background:none }
-#topics .bleeding-card .read { color:#ffda86; margin:0; gap:18px }
+#topics .bleeding-card { grid-column:1/-1; display:grid; grid-template-columns:calc((100% - 44px)/3) minmax(0,1fr) }
+#topics .bleeding-card>img { height:100%; aspect-ratio:3/2; object-fit:cover }
+#topics .bleeding-card>div { justify-content:center; padding:clamp(20px,2.5vw,38px) }
+#topics .bleeding-card p { margin:8px 0 12px; max-width:69ch }
+#topics .bleeding-card .read { margin:0 }
+@media(min-width:741px) and (max-width:1010px){
+ #topics .bleeding-card { grid-template-columns:38% minmax(0,1fr) }
+}
 .lesson-reader .bleeding-graphic { display:grid; grid-template-columns:1fr 1.1fr; background:var(--soft); border:1px solid var(--line); border-radius:12px; overflow:hidden; align-items:center }
 .lesson-reader .bleeding-graphic img { width:100%; height:auto }
 #topics .lesson-reader .bleeding-legend :is(li,p) { font-size:14px; color:var(--ink) }
@@ -402,9 +408,9 @@ main :where([id],.lesson-reader) { scroll-margin-block-start:96px }
  .class-overview>.wrap { padding-bottom:38px }
 }
 @media(max-width:740px){
- #topics .bleeding-card { flex-direction:column; align-items:stretch; padding:18px 18px 8px; gap:6px }
- #topics .bleeding-card .fiqh-intro h3 { font-size:20px }
- #topics .bleeding-card .fiqh-intro p { font-size:14px }
+ #topics .bleeding-card { grid-template-columns:minmax(0,1fr) }
+ #topics .bleeding-card>img { height:auto }
+ #topics .bleeding-card>div { padding:16px 14px 8px }
  .lesson-reader .bleeding-graphic,#chapter-index { grid-template-columns:1fr }
  .wrap.tutor .mentor { padding-block:24px 0 }
  .wrap.tutor .mentor .portrait { width:clamp(122px,35vw,166px) }

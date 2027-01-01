@@ -85,7 +85,6 @@ dialog .fullDome{height:auto;max-height:65dvh;object-fit:contain;background:#022
 }
 
 /* Dedicated women's fiqh lesson with respectful educational photography. */
-.bleeding-card{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:stretch}
 .bleeding-graphic{margin:0;display:flex;flex-direction:column;background:#073e34;color:#fff5dc;min-width:0;overflow:hidden}
 article .bleeding-graphic>.menstrual-products,dialog .bleeding-graphic>.menstrual-products{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;object-position:center;display:block}
 article .bleeding-legend,.bleeding-legend{display:flex;flex-direction:column;gap:11px;padding:15px 18px 19px;flex:1;justify-content:center}
@@ -95,17 +94,15 @@ article .bleeding-legend,.bleeding-legend{display:flex;flex-direction:column;gap
 .bleeding-types strong{font-size:16px;overflow-wrap:anywhere}
 .bleeding-types li>span:last-child{font-size:13px;line-height:1.4;overflow-wrap:anywhere;color:#514a48}
 .bleeding-graphic figcaption{text-align:center;line-height:1.45;font-size:12px;color:#ffdfb0}
-.bleeding-card .bleeding-content{padding:30px clamp(22px,3vw,39px);min-width:0;justify-content:center}
 .bleeding-content h4{font-size:17px;margin:0 0 11px;color:var(--ink)}
 .bleeding-content p{margin-bottom:16px}
 .bleeding-highlights{padding-inline-start:1.2em;margin:0 0 18px;color:var(--sub);font-size:16px;display:grid;grid-template-columns:1fr 1fr;gap:9px 22px}
 .bleeding-highlights li::marker{color:var(--accent)}
-.bleeding-card .read{margin-top:12px}
 dialog .bleeding-graphic>.menstrual-products{max-height:none;object-fit:contain}
 dialog .bleeding-legend{padding-inline:20px}
 dialog .bleeding-types li{color:#193e31}
 [dir=rtl] .bleeding-types li{line-height:1.7}
-@media(max-width:740px){.bleeding-card{grid-template-columns:1fr}.bleeding-legend,article .bleeding-legend{padding:12px 10px 15px}.bleeding-types{gap:6px}.bleeding-types li{padding:9px 4px}.bleeding-types strong{font-size:15px}.bleeding-types li>span:last-child{font-size:12px}.bleeding-highlights{grid-template-columns:1fr}.bleeding-card .bleeding-content{padding:23px}dialog .bleeding-legend{padding-inline:10px}}
+@media(max-width:740px){.bleeding-legend,article .bleeding-legend{padding:12px 10px 15px}.bleeding-types{gap:6px}.bleeding-types li{padding:9px 4px}.bleeding-types strong{font-size:15px}.bleeding-types li>span:last-child{font-size:12px}.bleeding-highlights{grid-template-columns:1fr}dialog .bleeding-legend{padding-inline:10px}}
 
 dialog.journey{width:min(1000px,95%);max-height:90dvh;background:var(--bg);border:1px solid var(--line)}
 .journey-label{background:#083d32 url(pattern.svg);color:#ffdf9d;text-align:center;padding:20px 60px;font-weight:bold;font-size:1.05rem}
@@ -147,9 +144,6 @@ article .cover-study{background:linear-gradient(135deg,#0a5145dd,#042820f0),url(
 .plan .daily-qa{margin-block:24px;padding:clamp(18px,3vw,30px);background:#073e34;border-inline-start:5px solid #dfb66d;border-radius:14px}
 .daily-qa h3{color:#ffda93;margin:0 0 8px}.daily-qa p{color:#fffaf1;max-width:78ch}
 
-.bleeding-card .fiqh-intro{grid-column:1/-1;background:#073e34;color:#ffdb94;border-bottom:2px solid #dcb368;padding:24px clamp(18px,3vw,38px)}
-.fiqh-intro h3{font-size:clamp(1.4rem,2.4vw,2rem);line-height:1.35}
-.fiqh-intro p{color:#fffaf0;font-size:1.08rem;margin:0;max-width:82ch}
 .networks{padding-bottom:70px;text-align:center}
 .networks h2{font-size:clamp(1.8rem,3vw,2.5rem);margin-bottom:25px}
 .network-links{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:900px;margin:auto}

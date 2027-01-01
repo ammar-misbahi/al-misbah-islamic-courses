@@ -169,33 +169,40 @@ export function attach({main,t,tr,topics,addShare,contact,wa,label,journeyMarkup
  window.addEventListener('hashchange',sync,{signal})
  sync()
 
- // A single frame travels between neighboring cards. Transforming the frame
- // leaves all text and hit targets still, including while zooming.
+ // Travel only between neighbours in one row. Never stretch across a reader,
+ // change size in flight or animate in from the grid origin on first hover.
  const grid=main.querySelector('#topics .grid')
  if(!grid)return
  const frame=document.createElement('div')
  frame.className='card-outline';frame.setAttribute('aria-hidden','true')
  grid.append(frame)
- let marked
+ let marked,previous
  function mark(card){
-  if(!card){marked=null;frame.classList.remove('on');return}
+  if(!card){marked=previous=null;frame.classList.remove('on');return}
   const from=grid.getBoundingClientRect(),to=card.getBoundingClientRect()
+  const x=to.left-from.left,y=to.top-from.top
+  const slide=previous&&card!==marked&&Math.abs(previous.y-y)<1&&
+   Math.abs(previous.width-to.width)<1&&Math.abs(previous.height-to.height)<1&&
+   Math.abs(Math.abs(previous.x-x)-to.width-parseFloat(getComputedStyle(grid).columnGap))<1
+  frame.classList.toggle('slide',!!slide)
   frame.style.width=to.width+'px'
   frame.style.height=to.height+'px'
-  frame.style.transform='translate3d('+(to.left-from.left)+'px,'+(to.top-from.top)+'px,0)'
-  if(!marked)frame.getBoundingClientRect()
+  frame.style.transform='translate3d('+x+'px,'+y+'px,0)'
+  previous={x,y,width:to.width,height:to.height}
   frame.classList.add('on');marked=card
  }
  grid.addEventListener('pointerover',e=>{
-  if(e.pointerType==='touch')return
+  if(e.pointerType==='touch')return mark(null)
   const card=e.target.closest('article')
   if(card&&card!==marked)mark(card)
   if(e.target.closest('.lesson-reader'))mark(null)
  })
  grid.addEventListener('pointerleave',()=>mark(null))
- grid.addEventListener('focusin',e=>mark(e.target.closest('article')))
- grid.addEventListener('focusout',e=>{if(!grid.contains(e.relatedTarget))mark(null)})
+ grid.addEventListener('focusin',e=>{
+  if(e.target.matches(':focus-visible')||!e.target.closest('article'))mark(null)
+ })
  const watch=new ResizeObserver(()=>{if(marked)mark(marked)})
  watch.observe(grid)
+ for(const card of grid.querySelectorAll('article'))watch.observe(card)
  signal.addEventListener('abort',()=>watch.disconnect(),{once:true})
 }
