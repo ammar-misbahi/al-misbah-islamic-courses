@@ -1,4 +1,4 @@
-import {available,offerActive,schedule,sessionTime} from './course';
+import {available,offerActive,sessionTime} from './course';
 import {editableSections,feeQuote,type SiteSettings} from './shared';
 
 const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector);
@@ -6,16 +6,6 @@ const $=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySele
 const originals=new WeakMap<Element,{html:string;value:string}>();
 const originalLinks=new WeakMap<HTMLAnchorElement,string>(),originalNumbers=new WeakMap<HTMLElement,string>();
 
-export function paintHeroFees(site?:SiteSettings){
- const q=site&&feeQuote(site,new Date(),'Morning');
- for(const [selector,amount] of [['.total-hero',q?.fee],['.single-hero',q?.tuition],['.admission-hero',q?.admission]] as const){
-  const node=document.querySelector(selector);
-  if(!node)continue;
-  node.classList.remove('fee-pending');
-  node.removeAttribute('aria-busy');
-  node.textContent=amount===undefined?'—':'₹'+amount.toLocaleString('en-IN');
- }
-}
 export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  const lang=document.documentElement.lang;
  if(lang==='en')$('#translation-hint')?.remove();
@@ -87,14 +77,29 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
  set('.hero h1',c.headline);
  set('.hero .lead',c.description);
  set('[data-teacher-link]',c.copy.teacherName);
+ for(let i=0;i<3;i++){
+  set('[data-lesson-name="'+i+'"]',c.copy['topic'+i+'Title']);
+  set('[data-lesson-example="'+i+'"]',c.copy['topic'+i+'Text']);
+ }
  set('#zoom .tag + b',c.startDate);
  set('[data-start]',c.startDate);
+ const moonNote=$('[data-moon-note]');
+ if(moonNote)moonNote.hidden=!!c.startDate;
  const note=$('#zoom p:nth-of-type(1)');
  if(note)note.hidden=!!c.startDate&&!c.copy.scheduleDate;
  const time=$('[data-home-time]');
  if(time){
-  const options=(['Morning','Night'] as const).filter(slot=>available(c.course,slot));
-  time.textContent=options.length===1?sessionTime(c.course,options[0])+' IST':schedule(c.course);
+  const slots=['Morning','Night'] as const;
+  const options=slots.filter(slot=>available(c.course,slot));
+  for(const slot of slots){
+   const label=time.querySelector<HTMLElement>('[data-time="'+slot+'"]');
+   if(!label)continue;
+   label.hidden=options.length===1&&options[0]!==slot;
+   const value=sessionTime(c.course,slot);
+   if(label.textContent!==value)label.textContent=value;
+  }
+  const separator=time.querySelector<HTMLElement>('[aria-hidden]');
+  if(separator)separator.hidden=options.length===1;
  }
  const closed=!c.admissionOpen;
  const fallback=lang==='hi'?'दाख़िला बंद है':lang==='ur'?'داخلے بند ہیں':'Admissions closed';

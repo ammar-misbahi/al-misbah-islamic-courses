@@ -33,10 +33,16 @@ ico.writeUInt32LE(icon.length,14);
 ico.writeUInt32LE(ico.length,18);
 await writeFile('dist/favicon.ico',Buffer.concat([ico,icon]));
 // Keep form styles separate in source without another blocking browser request.
-for(const stylesheet of ['admission.css','public-layout.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
+for(const stylesheet of ['admission.css','public-layout.css','course-design.css'])await appendFile('dist/design.css','\n'+await readFile(stylesheet,'utf8'));
 for(const route of ['overview','students','payments','website-editor','storage','login']){await mkdir('dist/admin/'+route,{recursive:true});await cp('admin/index.html','dist/admin/'+route+'/index.html');}
 const source=await Promise.all(['src/legacy/content.ts','src/legacy/admission.ts','src/legacy/privacy.ts','src/legacy/pages.ts','src/legacy/app.ts'].map(f=>readFile(f,'utf8')));
-await build({stdin:{contents:source.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
+// The full policy is needed on its own page or when the summary dialog opens.
+const policy=runInNewContext(source[2]+';policyText');
+const policyJSON=JSON.stringify(policy).replace(/</g,'\\u003c');
+await writeFile('dist/privacy-copy.js','export default '+policyJSON);
+const browser=[...source];
+browser[2]="const policyText=JSON.parse(document.getElementById('privacy-copy')?.textContent||'null')";
+await build({stdin:{contents:browser.join('\n;\n'),loader:'ts'},outfile:'dist/site.js',target:'es2022',charset:'utf8',minify:true,legalComments:'none'});
 await build({entryPoints:['src/chat-ui.ts','src/public.ts','src/admin.ts','src/success.ts','src/legacy/stories.ts'],bundle:true,splitting:true,format:'esm',outdir:'dist',outbase:'src',entryNames:'[name]',target:'es2022',charset:'utf8',minify:true});
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
@@ -97,6 +103,7 @@ for(const [slug,title] of Object.entries(pages)){
     .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g,'$1'+alt);
   }
  }
+ if(slug==='privacy')html=html.replace('</head>',()=>'<script type="application/json" id="privacy-copy">'+policyJSON+'</script></head>');
  if(slug==='404')await writeFile('dist/404.html',html.replace('index,follow','noindex,follow'));
  else{
   await mkdir('dist'+pathname,{recursive:true});

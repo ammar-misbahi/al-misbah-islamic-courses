@@ -1,4 +1,4 @@
-import type {SiteSettings} from './shared';
+import {normalizeFeeInput,type SiteSettings} from './shared';
 import {defaultTimes,offerActive} from './course';
 
 type Item={key:string;original:string;value:string};
@@ -20,7 +20,12 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
  <select id="openField" hidden><option value="yes">Yes</option><option value="no">No</option></select>
  <div class="pick-tools"><button class="under" id="resetText" type="button">Restore original</button><span id="textState" role="status"></span></div></div></dialog>`;
  frame.parentElement!.querySelector('.preview-toolbar')!.append(box);
- const find=<T extends HTMLElement>(id:string)=>box.querySelector<T>(id)!;
+ const quickFees=document.createElement('div');
+ quickFees.className='price-tools';
+ quickFees.innerHTML='<button type="button" data-price="singleFee">Edit course fee <b></b></button><button type="button" data-price="admissionFee">Edit admission fee <b></b></button>';
+ box.after(quickFees);
+ const studio=frame.closest('.studio')!;
+ const find=<T extends HTMLElement>(id:string)=>studio.querySelector<T>(id)!;
  const list=find<HTMLSelectElement>('#textList');
  const text=find<HTMLTextAreaElement>('#replacement');
  const value=find<HTMLInputElement>('#valueField');
@@ -28,6 +33,7 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
  const reset=find<HTMLButtonElement>('#resetText');
  const state=find<HTMLElement>('#textState');
  const sheet=find<HTMLDialogElement>('#lineSheet');
+ studio.append(sheet);
  const title=find<HTMLLabelElement>('#itemTitle');
  let catalog:Item[]=[],enabled=false,slug='all';
  let current:Item|undefined,kind='',field:HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement=text;
@@ -37,7 +43,10 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
   const site=getSite();
   switch(key){
    case 'morningTime':case 'nightTime':return site.course?.[key]||defaultTimes[key];
-   case 'singleFee':return site.singleFee||site.course?.regularSingle||'786';
+   case 'singleFee':{
+    const fallback=site.course?.regularSingle||'786';
+    try{return normalizeFeeInput(site.singleFee||'')||fallback}catch{return fallback}
+   }
    case 'regularSingle':return site.course?.regularSingle||'786';
    case 'admissionFee':return site.course?.admissionFee||'99';
    case 'admissionOpen':return site.admissionOpen?'yes':'no';
@@ -46,9 +55,19 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
    default:return '';
   }
  }
+ const feeButtons=quickFees.querySelectorAll<HTMLButtonElement>('button');
+ function prices(){
+  for(const button of feeButtons){
+   const course=getSite().course;
+   const k=button.dataset.price==='singleFee'&&course?.offerEnd&&!offerActive(course,new Date())?'regularSingle':button.dataset.price!;
+   button.querySelector('b')!.textContent='₹'+originalValue(k);
+  }
+ }
+ for(const button of feeButtons)button.onclick=()=>select('value.'+button.dataset.price);
  function select(key:string,scroll=false){
-  if(!enabled||sheet.open)return;
-  current=catalog.find(item=>item.key===key);
+  const price=key==='value.singleFee'||key==='value.admissionFee';
+  if((!enabled&&!price)||sheet.open)return;
+  current=catalog.find(item=>item.key===key)||(price?{key,original:'',value:''}:undefined);
   if(!current)return;
   kind=key.startsWith('value.')?key.slice(6):'';
   if(kind&&!Object.hasOwn(valueLabels,kind))return;
@@ -83,7 +102,7 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
     else site.copy[language()+'.startDate']=next;
    }else if(next&&next!==current.original)site.copy[key]=next;
    else delete site.copy[key];
-   changed();
+   changed();prices();
   }
   sheet.close();current=undefined;list.value='';
  }
@@ -97,14 +116,14 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
   if(slug!=='all')load(slug);
  }
  function show(next:string,pick:boolean){
-  enabled=pick;
+  enabled=pick;prices();
   if(slug!==next){slug=next;refresh()}
   mode();
  }
  const receive=(e:MessageEvent)=>{
   if(!frame.isConnected||e.origin!==location.origin||e.source!==frame.contentWindow||slug==='all')return;
   if(e.data?.type==='text-catalog'){
-   catalog=e.data.items;
+   catalog=e.data.items;prices();
    list.replaceChildren(new Option('Choose text…',''),...catalog.map(item=>new Option(valueLabels[item.key.slice(6)]||item.value.slice(0,100),item.key)));
    mode();
   }

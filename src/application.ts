@@ -1,7 +1,7 @@
 import {available,schedule,preferences as feePlans,sessionTime} from './course';
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {mountPhoto,selectedPhoto,clearPhoto,processingPhoto} from './admission-photo';
-import {applyPublicContent,paintHeroFees} from './public-content';
+import {applyPublicContent} from './public-content';
 import {defaults,feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
 import type {CountryCode} from 'libphonenumber-js';
 
@@ -205,7 +205,6 @@ function updateFeeCard(){
  const current=config?.ready?config:undefined;
  const now=new Date(),currency=(n:number)=>'₹'+n.toLocaleString('en-IN');
  const quote=current&&feeQuote(current,now,selectedPlan);
- if(configLoaded)paintHeroFees(current);
  const price=$('#planCurrentPrice');
  if(price){
   price.classList.toggle('fee-pending',!configLoaded);

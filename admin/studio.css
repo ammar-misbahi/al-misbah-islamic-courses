@@ -215,3 +215,14 @@ body:has(.studio) .confirm-dialog p{white-space:pre-line;max-height:45dvh;overfl
  .studio:not([data-mode=settings]) .studio-head{padding:0 3px}
  .studio:not([data-mode=settings]) .studio-head h1{display:none}
 }
+
+.studio .price-tools{display:none}
+.studio:is([data-section=Fees],[data-section=Admissions]) .preview-toolbar{flex-wrap:wrap}
+.studio:is([data-section=Fees],[data-section=Admissions]) .price-tools{display:flex;flex:1 0 100%;gap:8px}
+.price-tools button{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 8px;min-height:46px;background:#fff9ec;color:#144437;border:1px solid #cdb582;border-radius:9px;font-size:14px;font-weight:600;padding:5px 8px}
+.price-tools button b{font-size:16px}
+#lineSheet .pick-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#lineSheet #textState{color:#486355}
+#lineSheet #replacement{font-size:16px}
+@media(min-width:851px){.studio:is([data-section=Fees],[data-section=Admissions]) .price-tools{flex:1 0 360px;max-width:520px}}
+@media(max-width:850px) and (max-height:510px){.studio:is([data-section=Fees],[data-section=Admissions])[data-mode=pick] .price-tools{display:none}}
