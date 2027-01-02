@@ -490,6 +490,7 @@ async function api(req:Request,env:Env,ctx?:ExecutionContext){
  let client:MongoClient;
  try{client=await connect(env)}catch(e){console.error('MongoDB connection failed',{kind:e instanceof Error?e.name:'unknown'});throw new ApiError(503,'Cannot connect to MongoDB. Check Atlas database credentials and Network Access.')}
  const db=client.db('al_misbah');
+ let closeInBackground=false;
  try{
   if(path==='/api/hero-image'&&method==='GET'){
    const sql=await ensurePhotos(env);const [pic]=await sql`SELECT encode(bytes,'hex') AS hex FROM public_site_image WHERE id='hero'`;
@@ -513,11 +514,11 @@ async function api(req:Request,env:Env,ctx?:ExecutionContext){
   if(path==='/api/track'&&method==='POST')return await trackPayment(req,db,env);
   if(path==='/api/register'&&method==='POST')return await register(req,db,env,()=>{
    if(!ctx)return;
-   // The request closes its connection in finally, so background work owns its client.
-   ctx.waitUntil((async()=>{
-    const alerts=await connect(env);
-    try{await notifyAdmission(alerts.db('al_misbah'),env.ADMIN_EMAIL!)}finally{await alerts.close()}
-   })().catch(()=>console.warn('Unable to check admission alerts')));
+   // Keep the already connected client alive for the background send. A
+   // second Mongo handshake could consume most of the delivery window.
+   const send=notifyAdmission(db,env.ADMIN_EMAIL!).catch(()=>console.warn('Unable to check admission alerts'));
+   ctx.waitUntil(send.finally(()=>client.close()));
+   closeInBackground=true;
   });
   if(!socket&&!path.startsWith('/api/admin/'))throw new ApiError(404,'Not found');
   if(path==='/api/admin/login'&&method==='POST'){
@@ -535,6 +536,10 @@ async function api(req:Request,env:Env,ctx?:ExecutionContext){
   const ownerAuth=createOwnerAuth(db,client,env.ADMIN_EMAIL!,env.SESSION_SECRET!,url.origin);
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
+  if(path==='/api/admin/notifications/latest'&&method==='GET'){
+   const last=await students(db).findOne({archivedAt:null},{projection:{_id:0,createdAt:1},sort:{createdAt:-1}});
+   return json({latest:last?.createdAt.getTime()||0,now:Date.now()});
+  }
   if(path==='/api/admin/notifications'){
    if(method==='GET')return json({publicKey:await notificationKey(db)});
    if(method==='POST'||method==='DELETE'){
@@ -758,7 +763,7 @@ async function api(req:Request,env:Env,ctx?:ExecutionContext){
    const saved=await writeSiteSettings(pg(env),v,input.expectedRevision);
    if(!saved)throw new ApiError(409,'Changes published in another tab. Copy your draft and reload before editing.');console.info('Website settings published');return json(saved)}
   throw new ApiError(404,'Not found');
- }finally{await client.close()}
+ }finally{if(!closeInBackground)await client.close()}
 }
 // Only the public cover uses this short cache. Never cache student photos.
 async function publicCover(req:Request,env:Env){

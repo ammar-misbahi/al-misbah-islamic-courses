@@ -136,3 +136,7 @@
 .admission-alerts [role=status]{font-size:.9rem;line-height:1.5;margin-top:4px}
 .admission-alerts .btn{min-height:44px}
 @media(max-width:560px){.admission-alerts .btn{width:100%}}
+
+.notification-actions{display:flex;gap:8px;flex-wrap:wrap}
+.notification-actions [hidden]{display:none}
+@media(max-width:560px){.notification-actions{width:100%}.admission-alerts .notification-actions .btn{flex:1 1 130px;width:auto;white-space:normal}}

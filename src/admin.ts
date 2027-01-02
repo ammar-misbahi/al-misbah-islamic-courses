@@ -1,4 +1,4 @@
-import {alertControl,restoreAlerts} from './admin-alerts';
+import {alertControl,restoreAlerts,stopAlerts} from './admin-alerts';
 import {bindStudio,studioLayout,labels,organiseFields,pageFor} from './studio-layout';
 import {textStudio} from './text-studio';
 import {courseControls} from './course-controls';
@@ -77,6 +77,7 @@ window.addEventListener('popstate',event=>{
 });
 const ownerClock=sessionClock(()=>endSession());
 function endSession(expired=true){
+ stopAlerts();
  window.clearTimeout(backupTick);
  ownerClock.clear();
  if(!root.querySelector('#view'))return;

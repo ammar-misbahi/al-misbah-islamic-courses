@@ -141,7 +141,26 @@ function recoveryNotice(form:HTMLFormElement){
  }
 }
 let reviewActive=false;
-async function confirmApplication(form:HTMLFormElement,total:number,mobileNumber:string){
+let busyDialog:HTMLDialogElement|undefined,slowTimer:number|undefined;
+function hideSubmission(){
+ window.clearTimeout(slowTimer);busyDialog?.close();busyDialog?.remove();busyDialog=undefined;
+}
+function showSubmission(){
+ if(busyDialog)return;
+ const dialog=document.createElement('dialog');
+ dialog.id='submissionProgress';dialog.setAttribute('aria-labelledby','submitProgressTitle');
+ const panel=el('div','submission-panel');
+ const title=el('h2','',locale('Submitting your application…','आवेदन भेज रहे हैं…','درخواست بھیجی جا رہی ہے…'));
+ title.id='submitProgressTitle';
+ const detail=el('p','',locale('Please keep this page open.','कृपया यह पेज खुला रखें।','براہ کرم یہ صفحہ کھلا رکھیں۔'));
+ detail.setAttribute('role','status');
+ panel.append(el('span','submission-spinner'),title,detail);dialog.append(panel);
+ dialog.oncancel=event=>event.preventDefault();
+ document.body.append(dialog);busyDialog=dialog;dialog.showModal();
+ slowTimer=window.setTimeout(()=>{detail.textContent=locale('Still waiting for confirmation. Please don’t submit again.','पुष्टि का इंतज़ार है। दोबारा न भेजें।','تصدیق کا انتظار ہے۔ دوبارہ نہ بھیجیں۔')},6500);
+}
+window.addEventListener('pagehide',hideSubmission);
+async function confirmApplication(form:HTMLFormElement,mobileNumber:string){
  if(reviewActive)return false;
  reviewActive=true;
  const d=document.createElement('dialog');
@@ -156,11 +175,7 @@ async function confirmApplication(form:HTMLFormElement,total:number,mobileNumber
   const value=field instanceof HTMLSelectElement?field.selectedOptions[0]?.text:field.value;
   if(value)text('p',id==='countryCode'?value.replace(/ \+\d+$/,''):value);
  }
- if(config){
-  const q=feeQuote(config,new Date(),selectedPlan);
-  text('p',locale('Course fee','कोर्स फ़ीस','کورس فیس')+' ₹'+q.tuition.toLocaleString('en-IN')+' + '+locale('Admission fee','दाख़िला फ़ीस','داخلہ فیس')+' ₹'+q.admission.toLocaleString('en-IN'));
- }
- text('strong',locale('Total fee','कुल फ़ीस','کل فیس')+'  ₹'+total.toLocaleString('en-IN'));
+ text('p',locale('No payment is needed now. Send your application, then ask for the payment QR on WhatsApp.','अभी कोई पेमेंट नहीं करना है। आवेदन भेजने के बाद WhatsApp पर पेमेंट के लिए QR कोड माँगें।','ابھی کوئی ادائیگی نہیں کرنی۔ درخواست بھیجنے کے بعد واٹس ایپ پر ادائیگی کا کیو آر کوڈ مانگیں۔')).className='review-next-step';
  for(const consent of form.querySelectorAll<HTMLInputElement>('#permission:checked,#agree:checked')){
   if(!consent.disabled)text('small','✓ '+consent.parentElement?.textContent?.trim());
  }
@@ -170,7 +185,7 @@ async function confirmApplication(form:HTMLFormElement,total:number,mobileNumber
  const send=text('button',locale('Confirm and submit','आवेदन भेजें','درخواست بھیجیں'));send.className='btn';
  document.body.append(d);
  return new Promise<boolean>(resolve=>{
-  edit.onclick=()=>d.close();send.onclick=()=>d.close('yes');
+  edit.onclick=()=>d.close();send.onclick=()=>{send.setAttribute('disabled','');d.close('yes');showSubmission()};
   d.onclose=()=>{reviewActive=false;d.remove();resolve(d.returnValue==='yes')};
   d.showModal();
  });
@@ -553,7 +568,9 @@ function enhance(){
   target.replaceChildren(locale('Review updated details before confirming.','नई जानकारी जाँचें।','نئی تفصیل دیکھیں۔'),table);
  };
  const reviewedMobile=parse()?.number;
- if(!reviewedMobile||!await confirmApplication(form,fee,reviewedMobile)||!form.isConnected)return;
+ if(!reviewedMobile||!await confirmApplication(form,reviewedMobile))return;
+ try{
+ if(!form.isConnected)return;
  if(reviewAccount!==identity){$('#applicationStatus')!.textContent=locale('Account changed. Review again.','खाता बदला है। फिर जाँचें।','اکاؤنٹ بدل گیا، دوبارہ دیکھیں۔');return}
  if(!config?.ready||!planAllowed()||fee!==feeAt(config,new Date(),plan())||version!==scheduleQuote(config)){
   compare();return;
@@ -589,6 +606,7 @@ function enhance(){
   recovery=attemptId?'unknown':'idle';updateState();
   $('#admissionRecovery')?.scrollIntoView({block:'center'});
  }finally{submitting=false}
+ }finally{hideSubmission()}
  };
  updateState();updatePlanPrice();updateFeeCard();
 }
