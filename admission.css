@@ -90,3 +90,17 @@
 #apply :is(input,select,button){scroll-margin-block:100px 60px}
 html.dark #apply{--form-error:#ffb499;--form-ok:#a0e1b1;--form-alert:#3d2c25}
 html.dark #apply #submitAdmission:is(.incomplete,:disabled){background:#394f4b;color:#d9e2df}
+
+.payment-warning{border-inline-start:3px solid #cd8419;background:#fff3d9;color:#73400b!important;border-radius:8px;padding:10px 14px;font-size:.94rem;font-weight:600}
+
+.track-entry{text-align:center;margin-block:4px 18px}
+.track-link,#mainNav .menu-track{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1px solid #bd933f;border-radius:12px;color:inherit;font-weight:700;text-decoration:none}
+.guide-lead .track-link{margin-block-start:10px}
+#mainNav .menu-track{grid-column:1/-1}
+#tracking{max-width:540px;padding:clamp(18px,4vw,32px);margin:0 auto 90px;border:1px solid var(--line);border-radius:18px}
+#tracking form{display:grid;gap:14px}
+#tracking input{width:100%;min-width:0;border-radius:10px;padding:14px 12px;background:transparent;border:1px solid currentColor;font-size:18px;color:inherit}
+#tracking output:not(:empty){padding:14px;background:rgba(172,146,73,.13);border-radius:10px;font-weight:700}
+#tracking [hidden]{display:none}
+#fees .tuition-pair{display:inline-flex;gap:.55em;align-items:baseline;flex-wrap:wrap}
+#planRegularPrice,#selectedPlanPrice s{opacity:.76;font-weight:500;font-size:.93em}

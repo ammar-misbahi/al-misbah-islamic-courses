@@ -1,3 +1,4 @@
+import {notificationKey,subscribeDevice,notifyAdmission,forgetSession} from './push';
 import {isValidPhoneNumber} from 'libphonenumber-js/mobile';
 import {account,studentSession,digest,guestAccount,hasStudentCookie} from './account';
 import {upgrade,disconnect} from './chat-server';
@@ -44,7 +45,7 @@ const students=(db:Db):Collection<Student>=>db.collection<Student>('students');
 const settings=(db:Db)=>db.collection<SettingDoc>('settings');
 const pg=(env:Env)=>neon(env.DATABASE_URL!);
 async function ensurePhotos(env:Env){const sql=pg(env);await sql`CREATE TABLE IF NOT EXISTS student_photos (student_id uuid PRIMARY KEY, mime text NOT NULL CHECK (mime='image/jpeg'), bytes bytea NOT NULL, size_bytes integer NOT NULL CHECK(size_bytes<=120000), created_at timestamptz NOT NULL DEFAULT now())`;await sql`CREATE TABLE IF NOT EXISTS public_site_image (id text PRIMARY KEY, bytes bytea NOT NULL, size_bytes integer NOT NULL CHECK(size_bytes<=120000))`;return sql}
-async function setup(db:Db,env:Env){await ensureUploadColumns(await ensurePhotos(env));await getSettings(db,env);await students(db).createIndex({createdAt:-1});await students(db).createIndex({purgeAt:1,_id:1},{partialFilterExpression:{purgeAt:{$exists:true}}});await students(db).createIndex({status:1,createdAt:-1});await db.collection('limits').createIndex({expiresAt:1},{expireAfterSeconds:0});}
+async function setup(db:Db,env:Env){await ensureUploadColumns(await ensurePhotos(env));await getSettings(db,env);await students(db).createIndex({createdAt:-1});await students(db).createIndex({mobile:1,archivedAt:1,createdAt:-1,_id:1});await students(db).createIndex({purgeAt:1,_id:1},{partialFilterExpression:{purgeAt:{$exists:true}}});await students(db).createIndex({status:1,createdAt:-1});await db.collection('limits').createIndex({expiresAt:1},{expireAfterSeconds:0});}
 const bytes=(s:string)=>new TextEncoder().encode(s);
 const b64=(a:Uint8Array)=>btoa(String.fromCharCode(...a)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 async function sign(value:string,secret:string){const key=await crypto.subtle.importKey('raw',bytes(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return b64(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes(value))))}
@@ -137,7 +138,26 @@ async function registrationStatus(req:Request,db:Db,env:Env){
  return json({found:true,id:row._id,studentCode:row.studentCode,batch:row.batch,fee,
   admissionFee:row.admissionFee,savings:Math.max(0,(row.quotedRegularFee??fee)-fee)});
 }
-async function register(req:Request,db:Db,env:Env){
+async function trackPayment(req:Request,db:Db,env:Env){
+ await throttle(db,req,env,'track',10,600000);
+ if(Number(req.headers.get('Content-Length'))>512)throw new ApiError(400,'Check mobile number');
+ const data=await req.json().catch(()=>null) as {mobile?:unknown}|null;
+ let mobile=typeof data?.mobile==='string'?normalizePhone(data.mobile.trim()):'';
+ if(/^(?:91|0)?[6-9]\d{9}$/.test(mobile))mobile='+91'+mobile.slice(-10);
+ if(!validPhone(mobile)||!isValidPhoneNumber(mobile))throw new ApiError(400,'Check mobile number');
+ const row=await students(db).findOne({mobile,archivedAt:null},{
+  sort:{createdAt:-1,_id:1},projection:{_id:0,fee:1,discount:1,'receipts.amount':1,'receipts.voided':1,paymentFinalizedAt:1}
+ });
+ // Missing and unpaid look identical. Never expose a student record or amount.
+ let status='pending';
+ if(row){
+  const paid=received(row);
+  if(row.paymentFinalizedAt||(row.fee!=null&&due(row)===0))status=paid?'paid':'waived';
+  else if(paid>0)status='partial';
+ }
+ return json({status});
+}
+async function register(req:Request,db:Db,env:Env,onSaved?:()=>void){
  await throttle(db,req,env,'registration',12,3600000);
  const site=await getSettings(db,env);
  if(Number(req.headers.get('Content-Length')||0)>300000)throw new ApiError(413,'Photo is too large');
@@ -202,7 +222,7 @@ async function register(req:Request,db:Db,env:Env){
   const previous=await replay();if(previous)return previous;
   throw error;
  }
- console.info('Admission saved successfully');return json(confirmation,201);
+ onSaved?.();console.info('Admission saved successfully');return json(confirmation,201);
 }
 
 async function ensureUploadColumns(sql:ReturnType<typeof pg>){
@@ -426,7 +446,7 @@ async function manageCourses(req:Request,env:Env,url:URL){
  return json(saved,req.method==='POST'?201:200);
 }
 
-async function api(req:Request,env:Env){
+async function api(req:Request,env:Env,ctx?:ExecutionContext){
  const url=new URL(req.url),path=url.pathname,method=req.method;
  if(method!=='GET'&&req.headers.get('Origin')!==url.origin)throw new ApiError(403,'Invalid request origin');
  env=normalizeEnv(env);
@@ -490,7 +510,15 @@ async function api(req:Request,env:Env){
    return await upgrade(env.CHAT,{admin:false,session:login._id,id:login.account,email:login.email,name:login.name,expires:login.expiresAt.getTime()});
   }
   if(path==='/api/register/status'&&method==='POST')return await registrationStatus(req,db,env);
-  if(path==='/api/register'&&method==='POST')return await register(req,db,env);
+  if(path==='/api/track'&&method==='POST')return await trackPayment(req,db,env);
+  if(path==='/api/register'&&method==='POST')return await register(req,db,env,()=>{
+   if(!ctx)return;
+   // The request closes its connection in finally, so background work owns its client.
+   ctx.waitUntil((async()=>{
+    const alerts=await connect(env);
+    try{await notifyAdmission(alerts.db('al_misbah'),env.ADMIN_EMAIL!)}finally{await alerts.close()}
+   })().catch(()=>console.warn('Unable to check admission alerts')));
+  });
   if(!socket&&!path.startsWith('/api/admin/'))throw new ApiError(404,'Not found');
   if(path==='/api/admin/login'&&method==='POST'){
    await throttle(db,req,env,'login-v2',6,15*60000);
@@ -507,6 +535,15 @@ async function api(req:Request,env:Env){
   const ownerAuth=createOwnerAuth(db,client,env.ADMIN_EMAIL!,env.SESSION_SECRET!,url.origin);
   const session=await ownerAuth.api.getSession({headers:req.headers});
   if(!session||session.user.email!==env.ADMIN_EMAIL)throw new ApiError(401,'Please sign in');
+  if(path==='/api/admin/notifications'){
+   if(method==='GET')return json({publicKey:await notificationKey(db)});
+   if(method==='POST'||method==='DELETE'){
+    const value=await req.json() as {endpoint?:unknown};
+    if(!await subscribeDevice(db,value?.endpoint,await digest(session.session.id),method==='DELETE'))
+     throw new ApiError(400,'Unsupported browser notification service.');
+    return json({ok:true});
+   }
+  }
   if(path==='/api/admin/courses')return await manageCourses(req,env,url);
   if((path==='/api/admin/chat'||path==='/api/admin/editor-access')&&method==='GET'){
    return json({ok:true,expiresAt:new Date(session.session.expiresAt).getTime(),serverTime:Date.now()});
@@ -514,6 +551,7 @@ async function api(req:Request,env:Env){
   if(socket)return await upgrade(env.CHAT,{admin:true,session:await digest(session.session.id),id:'owner',email:'',name:'Teacher',expires:new Date(session.session.expiresAt).getTime()});
   if(path==='/api/admin/logout'&&method==='POST'){
    const response=await ownerAuth.api.signOut({headers:req.headers,asResponse:true});
+   await forgetSession(db,await digest(session.session.id)).catch(()=>console.warn('Alert cleanup pending'));
    if(env.CHAT)await disconnect(env.CHAT,await digest(session.session.id));
    response.headers.set('Cache-Control','no-store');return response}
   if(path==='/api/admin/setup'&&method==='POST'){
@@ -764,12 +802,12 @@ export default {
    await retryCleanup(db,env);
   }finally{await client.close()}
  },
- async fetch(req:Request,env:Env):Promise<Response>{
+ async fetch(req:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
  try{
   const url=new URL(req.url),path=url.pathname;
   const cover=['/phone-420.webp','/phone-780.webp','/phone-1120.webp','/classroom-512.webp', '/classroom-864.webp', '/classroom-1280.webp', '/classroom-1706.webp','/cover-320.webp','/cover-480.webp','/cover-640.webp'].includes(path)||(path==='/ashrafia.webp'&&url.searchParams.has('cover'));
   if(req.method==='GET'&&cover)return await publicCover(req,env);
-  if(path.startsWith('/api/'))return await api(req,env);
+  if(path.startsWith('/api/'))return await api(req,env,ctx);
   return await env.ASSETS.fetch(req);
  }
  catch(e){if(e instanceof ApiError)return json({error:e.message},e.status);console.error('Request failed',{kind:e instanceof Error?e.name:'unknown',code:e instanceof MongoServerError?e.code:undefined});return json({error:'Service temporarily unavailable. Please try again.'},503)}

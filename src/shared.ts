@@ -27,7 +27,7 @@ export function validatedSettings(input:Record<string,unknown>):SiteSettings{
   out[k]=v.trim();
  }
  out.fee=normalizeFeeInput(out.fee);out.singleFee=normalizeFeeInput(out.singleFee);
- if(Math.max(Number(out.singleFee||786),Number(out.course?.regularSingle||786))+admissionFee(out.course)>9999999)throw Error('Total fee cannot exceed ₹99,99,999.');
+ if(Math.max(Number(out.singleFee||786),Number(out.course?.regularSingle||2999))+admissionFee(out.course)>9999999)throw Error('Total fee cannot exceed ₹99,99,999.');
  if(out.contact&&!validPhone(normalizePhone(out.contact)))throw Error('Use a WhatsApp phone number with country code');
  out.contact=normalizePhone(out.contact);
  const fields=new Set(editableSections.map(e=>e[0]));const copy=input.copy;out.copy={};if(copy&&typeof copy==='object'&&!Array.isArray(copy))for(const [key,value] of Object.entries(copy)){if(!/^page\.(en|hi|ur)\.[a-z0-9-]{1,70}\.[a-z0-9]+-\d+$/.test(key)&&!fields.has(key.replace(/^(hi|ur)\./,''))&&!/^(hi|ur)\.(headline|description|announcement|teacherBio|startDate)$/.test(key)||typeof value!=='string'||value.length>4000)throw Error('Invalid website content');if(value.trim())out.copy[key]=value.trim()}
@@ -63,7 +63,10 @@ export const editableSections=[
 ] as string[][];
 type Pricing=Pick<SiteSettings,'fee'|'singleFee'|'course'>;
 export const admissionFee=(c?:Course)=>Number(c?.admissionFee||99);
-const coursePrice=(c?:Course)=>Number(c?.regularSingle||786);
+export function paymentRequest(id:string,batch:string){
+ return 'Assalamu Alaikum, I have submitted my Al Misbah admission application. Application ID: '+id+(batch?' | Batch: '+batch:'')+'. Please confirm the amount and send me the payment QR code. JazakAllah.';
+}
+const coursePrice=(c?:Course)=>Number(c?.regularSingle||2999);
 export const regularPrice=(batch:string,c?:Course)=>batch==='Both'?Number(c?.regularBoth||2999):coursePrice(c)+admissionFee(c);
 // Only used for registrations created before a total was stored.
 // Their original pricing rules did not include the new admission fee.
@@ -78,8 +81,8 @@ export const feeAt=(s:Pricing,date=new Date(),batch='Morning')=>{
  if(batch==='Both'||batch==='Afternoon')return legacyFee(s,date,batch);
  const c=s.course;
  let tuition=coursePrice(c);
- if(s.singleFee&&(!c?.offerEnd||offerActive(c,date))){
-  try{tuition=Number(normalizeFeeInput(s.singleFee)||tuition)}catch{/* Unfinished editor input. */}
+ if(!c?.offerEnd||offerActive(c,date)){
+  try{tuition=Number(normalizeFeeInput(s.singleFee||'')||Math.min(786,tuition))}catch{/* Unfinished editor input. */}
  }
  return tuition+admissionFee(c);
 };
@@ -87,7 +90,7 @@ export const savingsFor=(batch:string,fee:number,c?:Course)=>Math.max(0,regularP
 export const feeQuote=(s:Pricing,date:Date,batch:string)=>{
  const fee=feeAt(s,date,batch),regular=regularPrice(batch,s.course),savings=savingsFor(batch,fee,s.course);
  const admission=batch==='Both'?0:admissionFee(s.course);
- return {fee,admission,tuition:fee-admission,regular,savings,discountPercent:Math.round(100*savings/regular)};
+ return {fee,admission,tuition:fee-admission,regular,savings,regularTuition:regular-admission,discountPercent:Math.round(100*savings/(regular-admission))};
 };
 export type Receipt={id:string;amount:number;date:string;reference:string;voidReason?:string;voided?:boolean};
 export type Finance={admissionFee?:number;fee?:number;discount?:number;receipts?:Receipt[];paymentFinalizedAt?:string|Date|null};

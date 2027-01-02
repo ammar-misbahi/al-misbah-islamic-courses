@@ -1,3 +1,4 @@
+import {alertControl,restoreAlerts} from './admin-alerts';
 import {bindStudio,studioLayout,labels,organiseFields,pageFor} from './studio-layout';
 import {textStudio} from './text-studio';
 import {courseControls} from './course-controls';
@@ -644,6 +645,7 @@ async function overview(rev:number){
  const [s,list]=await Promise.all([api<Summary>('admin/summary'),api<{items:Student[]}>('admin/students?page=1')]);
  if(rev!==loadRevision)return;
  $('#view').innerHTML=dashboard(s,escape)+'<div class="panel"><h2>Recent applications</h2>'+table(list.items.slice(0,8))+'</div>';
+ alertControl($('#view'),api);
  bindRows(list.items);
  const show=(filter:string)=>{q='';batchFilter='';page=1;status=filter;void navigate('Students')};
  $('#newApps').onclick=()=>show('pending');
@@ -825,7 +827,7 @@ async function payments(rev:number){
 }
 async function editor(rev:number){
  let site=await api<SiteSettings>('admin/settings');if(rev!==loadRevision)return;site.copy=site.copy||{};
- const general=[['headline','Home','Homepage headline'],['description','Home','Introduction'],['announcement','Home','Announcement'],['teacherBio','About','Short teacher bio'],['startDate','Schedule','Start date label'],['singleFee','Fees','Course fee (₹, default 786)'],['contact','Social','WhatsApp contact']];
+ const general=[['headline','Home','Homepage headline'],['description','Home','Introduction'],['announcement','Home','Announcement'],['teacherBio','About','Short teacher bio'],['startDate','Schedule','Start date label'],['singleFee','Fees','Offer course fee (₹, default 786)'],['contact','Social','WhatsApp contact']];
  const groups=['Home','About','Schedule','Curriculum','Fees','Admissions','FAQ','Social'];
  let group='Home',editLang='en';let initial:Record<string,string>={};const baseFields=[...general,...editableSections];
  const translated=baseFields.filter(([k])=>!['singleFee','fee','contact'].includes(k));
@@ -1100,7 +1102,7 @@ async function shell(){
   $('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';
   $('#retrySetup').onclick=()=>void shell();return;
  }
- if(rev===loadRevision)await load();
+ if(rev===loadRevision){restoreAlerts(api);await load()}
 }
 async function startAdmin(){
  try{

@@ -131,3 +131,8 @@
  .admin-chat>.sidebar #logout{background:white;color:#103e31;font-size:16px}
 }
 /* end-shared */
+
+.admission-alerts{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.admission-alerts [role=status]{font-size:.9rem;line-height:1.5;margin-top:4px}
+.admission-alerts .btn{min-height:44px}
+@media(max-width:560px){.admission-alerts .btn{width:100%}}

@@ -38,7 +38,7 @@ export function authOptions(owner:string,secret:string,baseURL:string){
   secret,
   trustedOrigins:[baseURL],
   emailAndPassword:{enabled:false,disableSignUp:true},
-  session:{modelName:'auth_session',expiresIn:8*3600,disableSessionRefresh:true,cookieCache:{enabled:false}},
+  session:{modelName:'auth_session',expiresIn:24*3600,disableSessionRefresh:true,cookieCache:{enabled:false}},
   user:{modelName:'auth_user'},
   account:{modelName:'auth_account'},
   verification:{modelName:'auth_verification'},

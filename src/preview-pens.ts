@@ -2,7 +2,7 @@
 // the website's text tree, so a pen can never become editable content.
 type Target={key:string;node:Text;value:string};
 const controls:Record<string,string>={
- singleFee:'#planTuition',
+ singleFee:'#planTuition',regularSingle:'#planRegularPrice',
  admissionFee:'#planAdmission',
  morningTime:'[data-time="Morning"],[data-join-time="Morning"]',
  nightTime:'[data-time="Night"],[data-join-time="Night"]',

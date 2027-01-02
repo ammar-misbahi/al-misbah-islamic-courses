@@ -71,6 +71,7 @@ for(const [group,entryPoints] of Object.entries(browserGroups)){
 }
 await cp('dist/admin.js','dist/admin/admin.js');
 for(const file of ['ledger.wasm','ledger-worker.js'])await cp('src/'+file,'dist/'+file);
+await build({entryPoints:['src/tracking.ts','src/admin-alerts-sw.js'],outdir:'dist',bundle:true,minify:true,target:'es2022',charset:'utf8'});
 const base=await readFile('index.html','utf8');
 const compiled=await transform(source.join('\n;\n'),{loader:'ts',target:'es2022'});
 const pages={
@@ -78,7 +79,7 @@ const pages={
  'islamic-foundation-course':'Islamic Foundation Course',
  'about-mufti-muhammad-ammar-misbahi':'Mufti Muhammad Ammar Misbahi',
  schedule:'Live class schedule',syllabus:'30 day course syllabus',fees:'Course fees',
- admission:'Apply for admission','join-class':'Join your Zoom class',contact:'Contact the teacher',
+ track:'Track application',admission:'Apply for admission','join-class':'Join your Zoom class',contact:'Contact the teacher',
  faq:'Questions from students and parents',privacy:'Privacy policy',policies:'Course policies',
  '404':'Page not found'
 };
@@ -135,6 +136,7 @@ for(const [slug,title] of Object.entries(pages)){
   }
  }
  if(markup.includes('id="apply"'))html=html.replace('/site.js?', '/site-admission.js?');
+ if(slug==='track')html=html.replace('</head>','<script type="module" src="/tracking.js"></script></head>');
  if(slug==='privacy')html=html.replace('</head>',()=>'<script type="application/json" id="privacy-copy">'+policyJSON+'</script></head>');
  if(slug==='404')await writeFile('dist/404.html',html.replace('index,follow','noindex,follow'));
  else{

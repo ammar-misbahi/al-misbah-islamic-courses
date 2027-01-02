@@ -22,7 +22,7 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
  frame.parentElement!.querySelector('.preview-toolbar')!.append(box);
  const quickFees=document.createElement('div');
  quickFees.className='price-tools';
- quickFees.innerHTML='<button type="button" data-price="singleFee">Edit course fee <b></b></button><button type="button" data-price="admissionFee">Edit admission fee <b></b></button>';
+ quickFees.innerHTML='<button type="button" data-price="regularSingle">Regular price <b></b></button><button type="button" data-price="singleFee">Offer price <b></b></button><button type="button" data-price="admissionFee">Edit admission fee <b></b></button>';
  box.after(quickFees);
  const studio=frame.closest('.studio')!;
  const find=<T extends HTMLElement>(id:string)=>studio.querySelector<T>(id)!;
@@ -44,10 +44,10 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
   switch(key){
    case 'morningTime':case 'nightTime':return site.course?.[key]||defaultTimes[key];
    case 'singleFee':{
-    const fallback=site.course?.regularSingle||'786';
+    const fallback='786';
     try{return normalizeFeeInput(site.singleFee||'')||fallback}catch{return fallback}
    }
-   case 'regularSingle':return site.course?.regularSingle||'786';
+   case 'regularSingle':return site.course?.regularSingle||'2999';
    case 'admissionFee':return site.course?.admissionFee||'99';
    case 'admissionOpen':return site.admissionOpen?'yes':'no';
    case 'contact':return site.contact;
@@ -58,21 +58,20 @@ export function textStudio(frame:HTMLIFrameElement,getSite:()=>SiteSettings,chan
  const feeButtons=quickFees.querySelectorAll<HTMLButtonElement>('button');
  function prices(){
   for(const button of feeButtons){
-   const course=getSite().course;
-   const k=button.dataset.price==='singleFee'&&course?.offerEnd&&!offerActive(course,new Date())?'regularSingle':button.dataset.price!;
+   const k=button.dataset.price!;
    button.querySelector('b')!.textContent='₹'+originalValue(k);
   }
  }
- for(const button of feeButtons)button.onclick=()=>select('value.'+button.dataset.price);
- function select(key:string,scroll=false){
-  const price=key==='value.singleFee'||key==='value.admissionFee';
+ for(const button of feeButtons)button.onclick=()=>select('value.'+button.dataset.price,false,true);
+ function select(key:string,scroll=false,explicitPrice=false){
+  const price=key==='value.singleFee'||key==='value.regularSingle'||key==='value.admissionFee';
   if((!enabled&&!price)||sheet.open)return;
   current=catalog.find(item=>item.key===key)||(price?{key,original:'',value:''}:undefined);
   if(!current)return;
   kind=key.startsWith('value.')?key.slice(6):'';
   if(kind&&!Object.hasOwn(valueLabels,kind))return;
   const course=getSite().course;
-  if(kind==='singleFee'&&course?.offerEnd&&!offerActive(course,new Date()))kind='regularSingle';
+  if(!explicitPrice&&kind==='singleFee'&&course?.offerEnd&&!offerActive(course,new Date()))kind='regularSingle';
   field=kind==='admissionOpen'?available:!kind||kind==='startDate'?text:value;
   for(const node of [text,value,available])node.hidden=node!==field;
   value.type=kind.endsWith('Time')?'time':kind==='contact'?'tel':'text';

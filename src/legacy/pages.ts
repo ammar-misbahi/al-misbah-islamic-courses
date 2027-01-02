@@ -1,6 +1,7 @@
 // URL keys are shared by the static renderer and language switches.
 const routes={
  chat:['/chat/','Chat|چیٹ|चैट'],
+ track:['/track/','Track application|درخواست دیکھیں|आवेदन ट्रैक करें'],
  home:['/','Home|صفحہ اول|होम'],
  course:['/islamic-foundation-course/','Courses|کورس|कोर्स'],
  teacher:['/about-mufti-muhammad-ammar-misbahi/','Teacher|استاد|उस्ताद'],
@@ -32,14 +33,14 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const related={syllabus:routes.course[0]+'#topics',schedule:routes.join[0]+'#class-times',faq:'/#faq',contact:'/#get-help',policies:'/#admission-rules'}
  const links=keys=>keys.map(k=>related[k]?`<a href="${related[k]}">${tr(routes[k][1])}</a>`:link(k)).join('')
  const headerAction=link('chat','btn chat-link',icon('M21 11a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z')+tr('Ask a question|سوال کریں|सवाल पूछें'))+(['course','teacher','syllabus','schedule','fees','faq','policies','privacy'].includes(key)?link('admission','btn apply-link'):'')
- const navigation=`<div class="mobile-links menu-start">${link('admission','menu-apply')}${link('chat','menu-join')}</div>
+ const navigation=`<div class="mobile-links menu-start">${link('admission','menu-apply')}${link('chat','menu-join')}${link('track','menu-track')}</div>
   ${links(['home','course','teacher','join'])}`
  const more=(href,context,expand='',caption='See more|مزید دیکھیں|और देखें')=>`<a class="see-more" href="${href}" ${expand?`data-disclose="${expand}" aria-expanded="false" aria-controls="${expand}"`:''}><span>${tr(caption)}</span><span class="more-context"> · ${tr(context)}</span><span aria-hidden="true">${expand?'＋':'→'}</span></a>`
  const head=(heading,button)=>`<div class="section-title"><h2>${tr(heading)}</h2>${button}</div>`
  const footerGroup=(name,items)=>`<div class="footlinks"><strong>${tr(name)}</strong>${links(items)}</div>`
  const footerGroups=footerGroup('Explore|کورس کی تفصیل|कोर्स की जानकारी',['course','syllabus','teacher','schedule'])+
   footerGroup('Admissions|داخلہ|दाख़िला',['fees','admission','policies',...(key==='home'?['privacy']:[])])+
-  footerGroup('Student help|طلبہ کی مدد|छात्र सहायता',['join','chat','faq','contact'])
+  footerGroup('Student help|طلبہ کی مدد|छात्र सहायता',['track','join','chat','faq','contact'])
  const nextStep=(route,label)=>`<div class="wrap next-step">${link(route,'under',tr(label)+' <span aria-hidden="true">→</span>')}</div>`
  const recoveryLinks=(keys)=>`<div class="wrap pathbar">${keys.map(k=>link(k,'',tr(routes[k][1])+' <span aria-hidden="true">↗</span>')).join('')}</div>`
  const title=txt=>`<section class="wrap page-heading"><div class="banner-copy"><h1 ${key==='faq'?'data-faq-title':key==='admission'?'data-admission-title':key==='teacher'?'data-teacher-name':''}>${tr(txt)}</h1>${['fees','course','schedule','admission','syllabus'].includes(key)?`<p>${key==='fees'||key==='admission'?tr('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामिक फ़ाउंडेशन कोर्स'):tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</p>`:''}</div>${key==='contact'?portrait:''}<div class="share-tools" data-share></div></section>`
@@ -117,7 +118,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const guide=()=>`<section class="wrap enrol-guide">
   <div class="guide-lead"><div class="tag">${tr('For new students|نئے طلبہ کے لیے|नए विद्यार्थियों के लिए')}</div>
   ${head('How admission works|داخلے کا طریقہ|दाख़िला कैसे लें',more('#admission-rules',routes.policies[1],'admission-rules'))}
-  ${link('fees','btn guide-batch',tr('Choose a batch|کلاس کا وقت منتخب کریں|बैच चुनें')+' →')}
+  ${link('fees','btn guide-batch',tr('Choose a batch|کلاس کا وقت منتخب کریں|बैच चुनें')+' →')}${link('track','track-link')}
 </div>
   <ol>
    <li><h3><a class="guide-schedule" href="#class-times">${tr('See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें')} →</a></h3>
@@ -129,23 +130,25 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   </ol><div id="admission-rules" hidden>${policies()}</div></section>`
  const lessons=()=>`<div class="wrap lesson-views"><a href="#topics">${tr('Lessons|اسباق|सबक़')}</a><a href="#roadmap">${tr('30-day plan|۳۰ دن کا منصوبہ|30 दिन का प्लान')}</a></div>`+p.topics()+roadmapView()
  const moreCourses='<section class="wrap extra-courses" id="other-courses" hidden></section>'
+ const trackLink=link('track','track-link',tr(routes.track[1])+' →')
  const pages={
+  track:()=>title(routes.track[1])+'<section class="wrap" id="tracking"></section>',
   home:()=>p.hero()+catalogue()+moreCourses+classroom()+liveTimes()+guide()+joinSection()+questions()+help(),
   course:()=>`<section class="wrap courses-intro"><h1>${tr(routes.course[1])}</h1><div class="foundation">
     <div class="tag">${tr('30 days · Live on Zoom|۳۰ دن · زوم پر براہ راست|30 दिन · Zoom पर लाइव')}</div>
     <h2>${tr('Islamic Foundation Course|اسلامی فاؤنڈیشن کورس|इस्लामिक फ़ाउंडेशन कोर्स')}</h2>
     <a class="btn" href="#topics">${tr('View course|کورس دیکھیں|कोर्स देखें')} →</a><div class="share-tools" data-share></div>
-   </div></section>`+moreCourses+catalogue()+learner()+liveTimes()+guide()+joinSection()+questions()+help(),
-  teacher:()=>profile()+journey()+help()+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
+   </div></section>`+moreCourses+catalogue()+learner()+liveTimes()+guide()+joinSection()+questions(),
+  teacher:()=>profile()+journey()+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
   syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+lessons()+nextStep('schedule','See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
   schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+nextStep('fees','Review batch and fees|وقت اور فیس دیکھیں|बैच और फ़ीस देखें'),
-  fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees(),
-  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+(HAS_ADMISSION?admissionPanel():''),
+  fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees()+'<div class="wrap next-step">'+trackLink+'</div>',
+  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+'<div class="wrap track-entry">'+trackLink+'</div>'+(HAS_ADMISSION?admissionPanel():''),
   faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+faqSearch()+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
   join:()=>title(routes.join[1])+`<section class="wrap join-times">
    <p>${tr('Use the time you chose at admission.|داخلے کے وقت منتخب کردہ وقت پر آئیں۔|दाख़िले के वक़्त चुने गए समय पर आएँ।')}</p>
    <div>${sessionOptions.slice(0,2).map(({plan,label,hint,icon:path})=>`<div>${icon(path)}<b>${tr(label)}</b><span dir="ltr"><span data-join-time="${plan}">${hint}</span> IST</span></div>`).join('')}</div>
-   </section><div id="join-info">${joinGuide()}</div><div class="wrap join-help">${link('chat','under',tr('Need help? Chat with us|مدد چاہیے؟ بات کریں|मदद चाहिए? हमसे बात करें')+' →')}</div>`+liveTimes()+guide()+questions()+help(),
+   </section><div id="join-info">${joinGuide()}</div><div class="wrap join-help">${link('chat','under',tr('Need help? Chat with us|مدد چاہیے؟ بات کریں|मदद चाहिए? हमसे बात करें')+' →')}</div>`+liveTimes()+guide()+questions(),
   contact:()=>title('Message the teacher|استاد سے رابطہ|उस्ताद से संपर्क')+supportLinks(),
   privacy:()=>title('Privacy policy|رازداری کی پالیسی|गोपनीयता नीति')+'<div class="wrap prose">'+(tr(notice)+'|'+t(...policyText)).split('|').map(x=>'<p>'+x+'</p>').join('')+'</div>'+nextStep('contact','Ask about your data|اپنی معلومات کے بارے میں پوچھیں|अपनी जानकारी के बारे में पूछें'),
   policies:()=>title('Course policies|کورس کے اصول|कोर्स के नियम')+policies()+nextStep('contact','Ask about course policies|کورس کے اصول معلوم کریں|कोर्स के नियमों के बारे में पूछें'),

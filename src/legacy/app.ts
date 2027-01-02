@@ -120,10 +120,10 @@ ${sessionCards('fees')}
 <div class="fee-quote" aria-live="polite" aria-atomic="true">
 <p id="planDescription"></p>
 <div class="fee-breakdown" hidden>
-<div><span>${tr('Course fee|کورس فیس|कोर्स फ़ीस')}</span><bdi id="planTuition" dir="ltr"></bdi></div>
+<div><span>${tr('Course fee|کورس فیس|कोर्स फ़ीस')}</span><bdi class="tuition-pair" dir="ltr"><s id="planRegularPrice" hidden></s> <strong id="planTuition"></strong></bdi></div>
 <div><span>${tr('Admission fee|ایک بار کی داخلہ فیس|एक बार की दाख़िला फ़ीस')}</span><bdi id="planAdmission" dir="ltr"></bdi></div>
 </div>
-<div class="fee-quote-prices"><s id="planRegularPrice" hidden></s><mark id="planDiscount" hidden></mark></div>
+<div class="fee-quote-prices"><mark id="planDiscount" hidden></mark></div>
 <div class="total-band"><div class="fee-total-label">${tr('Total|کل فیس|कुल फ़ीस')}</div>
 <strong id="planCurrentPrice" class="fee-pending" aria-busy="true"></strong>
 </div>
@@ -147,10 +147,10 @@ ${sessionCards('fees')}
  <nav id="mainNav" aria-label="${tr('Main menu|مرکزی مینو|मुख्य मेन्यू')}">${navigation}</nav>
  <div class="actions"><span class="language">${icon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c5 4 5 14 0 18-5-4-5-14 0-18')}<select dir="ltr" id="lang" aria-label="English / हिन्दी / اردو">${[['en','English'],['hi','हिन्दी'],['ur','اردو']].map(([k,l])=>`<option value="${k}" ${lang===k?'selected':''}>${l}</option>`).join('')}</select></span><button id="theme" aria-label="${themeLabel()}" aria-pressed="${dark}">${themeGlyph()}</button>${headerAction}<button id="menu" aria-controls="mainNav" aria-expanded="false" aria-label="${tr('Menu|مینو|मेन्यू')}">${icon('M3 5h18M3 12h18M3 19h18')}</button></div></div></header>
  <main id="top" data-page="${key}" tabindex="-1">${body}</main>
- <dialog aria-labelledby="heading"></dialog><footer><div class="wrap footer-main">
+ <dialog aria-labelledby="heading"></dialog>${key==='home'?`<footer><div class="wrap footer-main">
  <div class="footer-brand">${brand}${key==="home"?`<button id="dome" aria-haspopup="dialog" aria-label="${madina}"><img loading="lazy" src="/dome-preview.webp" alt=""><span>${t("Madinah","مدینہ منورہ","मदीना")}</span></button>`:""}<a class="row" href="${contact}">${wa} <bdi dir="ltr">+91 6307133237</bdi></a>
  </div>
- ${footerGroups}</div></footer><a class="btn float" href="${contact}" aria-label="${label}">${wa}</a>`
+ ${footerGroups}</div></footer>`:""}<a class="btn float" href="${contact}" aria-label="${label}">${wa}</a>`
 }
 delete root.dataset.prerendered
 document.querySelectorAll('details').forEach((d,i)=>{if(i<opened.length)d.open=opened[i]});document.querySelector('#lang').onchange=e=>{lang=e.target.value;if(requestedLang){const u=new URL(location.href);u.searchParams.set('lang',lang);history.replaceState(null,'',u)}render();document.querySelector('#lang').focus({preventScroll:true})}

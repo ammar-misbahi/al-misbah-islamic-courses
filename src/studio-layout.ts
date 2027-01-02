@@ -247,10 +247,10 @@ export function organiseFields(container:HTMLElement,group:string){
   const box=container.querySelector('fieldset');
   if(box){
    const advanced=document.createElement('details');
-   advanced.open=Array.from(box.querySelectorAll('input')).some(i=>i.id!=='course-admissionFee'&&!!i.value);
-   advanced.innerHTML='<summary>Offer dates &amp; regular price</summary>';
+   advanced.open=Array.from(box.querySelectorAll('input')).some(i=>i.type==='date'&&!!i.value);
+   advanced.innerHTML='<summary>Offer dates</summary>';
    const admission=box.querySelector('label')!;
-   box.before(admission,advanced);
+   box.before(box.querySelector('#course-regularSingle')!.closest('label')!,admission,advanced);
    advanced.append(box);
   }
  }

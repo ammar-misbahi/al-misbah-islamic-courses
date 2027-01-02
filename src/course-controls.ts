@@ -14,6 +14,7 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   if(input instanceof HTMLSelectElement)for(const value of options)input.add(new Option(value,value));
   else {input.type=type;if(type==='number'){input.inputMode='numeric';input.min=key==='admissionFee'?'0':'1';input.max='9999999'}}
   if(input instanceof HTMLInputElement&&key==='admissionFee')input.placeholder='99';
+  if(input instanceof HTMLInputElement&&key==='regularSingle')input.placeholder='2999';
   input.value=site.course?.[key]||options[0]||((key==='morningTime'||key==='nightTime')?defaultTimes[key]:'');input.id='course-'+key;
   input.oninput=()=>{site.course={...site.course,[key]:input.value};change()};
   row.append(input);box.append(row);
@@ -29,9 +30,9 @@ export function courseControls(container:HTMLElement,group:string,site:SiteSetti
   help.textContent='Defaults are 10:30 AM and 10:00 PM IST. For Either, assign one session before approval. Only approved students occupy seats. Blank limits mean unlimited seats.';
  }else{
   add('admissionFee','One-time admission fee (₹, default 99)','number');
-  add('regularSingle','Regular course fee outside offer (₹, default 786)','number');
+  add('regularSingle','Regular course price (₹, default 2,999)','number');
   add('offerStart','Offer from (IST)','date');add('offerEnd','Offer through (IST)','date');
-  help.textContent='The admission fee is added once. With an offer end date, the course fee applies during the offer and the regular fee applies outside it. Leave dates blank for a fixed price.';
+  help.textContent='The admission fee is added once. With an offer end date, the course fee applies during the offer and the regular fee applies outside it. Leave dates blank to keep the offer active. Set both prices equal to remove the discount.';
  }
  box.append(help);
  if(group==='Fees')container.querySelector('.edit-field')?.after(box);else container.querySelector('.check')?.after(box);

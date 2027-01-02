@@ -2,7 +2,7 @@ import {available,schedule,preferences as feePlans,sessionTime} from './course';
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {mountPhoto,selectedPhoto,clearPhoto,processingPhoto} from './admission-photo';
 import {applyPublicContent} from './public-content';
-import {validPhone,defaults,feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
+import {paymentRequest,validPhone,defaults,feeAt,feeQuote,scheduleQuote,savingsFor,SUCCESS_STORAGE} from './shared';
 import type {CountryCode} from 'libphonenumber-js';
 
 import {previewMode,startLiveSettings,paymentLink,type PublicConfig as Config} from './live-settings';
@@ -305,7 +305,11 @@ function updateState(){
   $('#draftText')!.textContent=locale('Application ID: ','आवेदन ID: ','درخواست آئی ڈی: ')+registrationId;
   const fee=confirmation?.fee,savings=confirmation?.savings??0;$('#successFee')!.textContent=typeof fee==='number'?currency(fee):locale('Confirm with organiser','आयोजक से पुष्टि करें','منتظم سے تصدیق کریں');
   $('#savingCard')!.hidden=savings<=0;$('#savedAmount')!.textContent=currency(savings);
-  const pay=$<HTMLAnchorElement>('#paymentWhatsApp')!;const text='Assalamu Alaikum, I have submitted my Al Misbah admission application. Application ID: '+registrationId+(confirmation?' | Batch: '+confirmation.batch:'')+'. Please share verified payment details and confirm my admission.';
+  const pay=$<HTMLAnchorElement>('#paymentWhatsApp')!;const text=paymentRequest(registrationId,confirmation?.batch||'');
+  if(!$('#paymentReminder')){
+   const reminder=el('p','payment-warning',locale('Open WhatsApp and tap Send to request the QR. Without this message, your application may remain pending.','QR माँगने के लिए WhatsApp खोलकर Send दबाएँ। मैसेज नहीं भेजने पर आवेदन पेंडिंग रह सकता है।','کیو آر کے لیے واٹس ایپ کھولیں اور Send دبائیں۔ پیغام نہ بھیجنے پر درخواست زیر التوا رہ سکتی ہے۔'));
+   reminder.id='paymentReminder';pay.before(reminder);
+  }
   paymentLink(pay,config,text,refresh);
   const copy=$<HTMLButtonElement>('#copyId')!;copy.onclick=async()=>{try{await navigator.clipboard.writeText(registrationId);copy.textContent=locale('Copied!','कॉपी हो गया!','کاپی ہو گئی!')}catch{copy.textContent=locale('Select the ID above to copy','ऊपर से ID कॉपी करें','اوپر سے آئی ڈی کاپی کریں')}};
   if(!celebrated){celebrated=true;const layer=review.querySelector('.confetti-layer')!;const colors=['#d7ac5b','#2c9666','#f4db80','#72c5a2','#ffffff'];for(let i=0;i<32;i++){const piece=el('i','confetti-piece');piece.style.setProperty('--x',String(3+(i*37)%95)+'%');piece.style.setProperty('--delay',String((i%8)*65)+'ms');piece.style.setProperty('--spin',String((i%2?1:-1)*(180+i*17))+'deg');piece.style.setProperty('--color',colors[i%colors.length]);layer.append(piece)}setTimeout(()=>layer.replaceChildren(),2500)}return
@@ -406,7 +410,7 @@ function updateFeeCard(){
  }
  update('#planTuition',currency(quote.tuition));
  update('#planAdmission',currency(quote.admission));
- update('#planRegularPrice',currency(quote.regular),quote.savings===0);
+ update('#planRegularPrice',currency(quote.regularTuition),quote.savings===0);
 
  update('#planDiscount',quote.discountPercent+'% '+locale('OFF','छूट','رعایت'),quote.savings===0);
  update('#planSavings',locale('You save ','आपकी बचत ','آپ کی بچت ')+currency(quote.savings),quote.savings===0);
@@ -425,7 +429,9 @@ function updatePlanPrice(){
  const note=batch.value==='2'?locale('Your teacher will assign one session.','उस्ताद एक समय तय करेंगे।','استاد ایک وقت طے کریں گے۔')+' ':'';
  box.replaceChildren();
  if(note)box.append(el('span','application-choice',note));
- box.append(locale('Course ','कोर्स ','کورس ')+money(q.tuition)+' + '+locale('Admission ','दाख़िला ','داخلہ ')+money(q.admission),
+ box.append(locale('Course ','कोर्स ','کورس '));
+ if(q.savings)box.append(el('s','',money(q.regularTuition)),' ');
+ box.append(el('bdi','',money(q.tuition)),' + '+locale('Admission ','दाख़िला ','داخلہ ')+money(q.admission),
   el('strong','application-total',locale('Total ','कुल ','کل ')+money(q.fee)));
 }
 let phoneObserver:IntersectionObserver|undefined;
