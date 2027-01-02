@@ -6,7 +6,7 @@ import {available,slots} from './course';
 import {editableSections,feeQuote,legacyFee,validatedSettings,settingsSignature,normalizeFeeInput,received,due,studentCode,paymentState,financeLocked,canFinalize,MONGO_FREE_REFERENCE_BYTES,NEON_FREE_REFERENCE_BYTES,MAX_STORAGE,storageUsage,type StorageMetrics,type Finance,type SiteSettings} from './shared';
 import {compress} from './photo';
 type Student=Finance&{guardianConfirmed?:boolean;correctionReason?:string;changes?:{at:string;note:string}[];linkSentAt?:string;updatedAt?:string;_id:string;studentCode?:string;student:string;age:string;guardian:string;mobile:string;email:string;city:string;education:string;language:string;batch:string;status:string;createdAt:string;guardianConsent:boolean;consent:boolean;privacyVersion?:string};
-import {brand,editorHint,pageRoutes,routeForPage,sidebar,sessionClock,dashboard,phoneMenu,type Summary} from './admin-home';
+import {confirmSignOut,brand,editorHint,pageRoutes,routeForPage,sidebar,sessionClock,dashboard,phoneMenu,type Summary} from './admin-home';
 const root=document.querySelector<HTMLElement>('#admin')!;
 let directPage=new URLSearchParams(location.search).get('edit');
 const directLanguage=new URLSearchParams(location.search).get('lang');
@@ -127,7 +127,7 @@ class SessionEnded extends Error{
 }
 async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{
  const r=await fetch('/api/'+route,{
-  method,credentials:'same-origin',cache:'no-store',
+  method,credentials:'same-origin',cache:'no-store',signal:route==='admin/logout'?AbortSignal.timeout(15000):undefined,
   headers:data&&!(data instanceof FormData)?{'Content-Type':'application/json'}:{},
   body:data instanceof FormData?data:data?JSON.stringify(data):undefined
  });
@@ -211,13 +211,11 @@ function frame(){
   };
  }
  document.querySelectorAll<HTMLButtonElement>('[data-page]').forEach(b=>b.onclick=()=>void navigate(b.dataset.page!));
- $('#logout').onclick=async()=>{
-  if(!canLeaveEditor())return;
+ $('#logout').onclick=()=>confirmSignOut(async()=>{
   signingOut=true;root.inert=true;
   try{await api('admin/logout','POST');endSession(false)}
-  catch(e){if(root.querySelector('#view'))$('#message').textContent=(e as Error).message}
   finally{signingOut=false;root.inert=false}
- };
+ },editorDirty()||!!dirtyDialog());
 }
 const heading=(eyebrow:string,title:string,desc:string)=>'<div class="top"><div><div class="eyebrow">'+eyebrow+'</div><h1>'+title+'</h1><p>'+desc+'</p></div></div>';
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN');

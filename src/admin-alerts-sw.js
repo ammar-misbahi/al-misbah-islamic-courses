@@ -1,13 +1,20 @@
+self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>{
- event.waitUntil(Promise.resolve(self.registration.showNotification('Al Misbah · New application',{
-  body:'A student submitted the admission form. Tap to review.',
-  tag:'al-misbah-admission',icon:'/al-misbah-favicon.png'
- })).then(async()=>{
+ let data;
+ try{data=event.data?.json()}catch{/* legacy notification */}
+ const test=data?.type==='test';
+ event.waitUntil((async()=>{
+  await self.registration.showNotification(test?'Al Misbah · Test notification':'Al Misbah · New application',{
+   body:test?'Server push reached this browser.':'A student submitted the admission form. Tap to review.',
+   tag:test?'al-misbah-test':data?.tag||'al-misbah-admission',icon:'/al-misbah-favicon.png',data:{test}
+  });
   const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-  for(const page of pages)if(new URL(page.url).pathname.startsWith('/admin/'))page.postMessage({type:'admission-alert-shown'});
- }));
+  for(const page of pages)if(new URL(page.url).pathname.startsWith('/admin/'))page.postMessage({type:test?'test-alert-shown':'admission-alert-shown'});
+ })());
 });
 self.addEventListener('notificationclick',event=>{
+ const test=event.notification.data?.test;
  event.notification.close();
- event.waitUntil(self.clients.openWindow('/admin/students/'));
+ event.waitUntil(self.clients.openWindow(test?'/admin/overview/':'/admin/students/'));
 });

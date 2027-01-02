@@ -93,3 +93,27 @@ export function sessionClock(lock:()=>void){
  }
  return {sync,clear};
 }
+
+export function confirmSignOut(signOut:()=>Promise<void>,dirty=false){
+ if(document.querySelector('#signOutPrompt'))return;
+ const prompt=document.createElement('dialog');
+ prompt.id='signOutPrompt';prompt.setAttribute('aria-labelledby','signOutTitle');
+ prompt.innerHTML='<h2 id="signOutTitle">Sign out of Al Misbah?</h2><p>New application alerts will stop on this device until you sign in again.</p><p role="alert"></p><div><button type="button" autofocus>Cancel</button><button type="button">Sign out</button></div>';
+ const [cancel,confirm]=prompt.querySelectorAll('button');
+ if(dirty)prompt.querySelector('p')!.append(' Unsaved changes will be lost.');
+ const message=prompt.querySelector<HTMLElement>('[role=alert]')!;
+ cancel.onclick=()=>prompt.close();
+ prompt.oncancel=e=>{if(confirm.disabled)e.preventDefault()};
+ prompt.onclose=()=>prompt.remove();
+ confirm.onclick=async()=>{
+  if(confirm.disabled)return;
+  cancel.disabled=confirm.disabled=true;
+  prompt.setAttribute('aria-busy','true');confirm.textContent='Signing out…';message.textContent='';
+  try{await signOut();prompt.close()}
+  catch{
+   prompt.removeAttribute('aria-busy');cancel.disabled=confirm.disabled=false;
+   confirm.textContent='Retry sign out';message.textContent='Sign-out could not be confirmed. Check your connection and retry.';
+  }
+ };
+ document.body.append(prompt);prompt.showModal();
+}

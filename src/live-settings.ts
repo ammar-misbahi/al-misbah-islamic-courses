@@ -17,7 +17,7 @@ function refreshCover(){
 export function startLiveSettings(apply:(settings?:PublicConfig)=>void){
  // Only load editor code for a possible owner. The module verifies access before rendering.
  function checkEditor(hint=false){
-  if(window.parent!==window)return;
+  if(window.parent!==window||location.pathname.split('/')[1]==='application-success')return;
   try{hint ||= localStorage.getItem('admin-editor')==='1'}catch{}
   if(hint||document.querySelector('.owner-edit'))void import('./owner-edit').then(m=>m.refreshOwner()).catch(()=>{});
  }

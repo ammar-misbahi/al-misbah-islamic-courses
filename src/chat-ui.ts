@@ -52,7 +52,7 @@ if(admin)window.addEventListener('storage',event=>{
  if(event.key==='admin-editor'&&event.newValue===null)leaveAdminChat();
 });
 async function mountAdminNav(access:AdminSession){
- const {sidebar,routeForPage,editorHint,sessionClock}=await import('./admin-home');
+ const {sidebar,routeForPage,editorHint,sessionClock,confirmSignOut}=await import('./admin-home');
  ownerClock??=sessionClock(()=>leaveAdminChat());
  ownerClock.sync(access);
  editorHint(true);
@@ -62,14 +62,12 @@ async function mountAdminNav(access:AdminSession){
   button.onclick=()=>location.assign(routeForPage(button.dataset.page!));
  }
  const logout=document.querySelector<HTMLButtonElement>('#logout')!;
- logout.onclick=async()=>{
-  logout.disabled=true;
-  try{await api('admin/logout','POST');leaveAdminChat(false)}
-  catch(e){fail(e);logout.disabled=false}
- };
+ logout.onclick=()=>confirmSignOut(async()=>{
+  await api('admin/logout','POST');leaveAdminChat(false);
+ });
 }
 async function api<T>(path:string,method='GET',data?:object):Promise<T>{
- const r=await fetch('/api/'+path,{method,cache:'no-store',headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
+ const r=await fetch('/api/'+path,{method,cache:'no-store',signal:path==='admin/logout'?AbortSignal.timeout(15000):undefined,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
  if(!r.ok){
   if(admin&&r.status===401)leaveAdminChat();
   const result=await r.json().catch(()=>({}));

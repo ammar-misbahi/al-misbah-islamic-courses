@@ -540,11 +540,18 @@ async function api(req:Request,env:Env,ctx?:ExecutionContext){
    const last=await students(db).findOne({archivedAt:null},{projection:{_id:0,createdAt:1},sort:{createdAt:-1}});
    return json({latest:last?.createdAt.getTime()||0,now:Date.now()});
   }
+  if(path==='/api/admin/notifications/test'&&method==='POST'){
+   await throttle(db,req,env,'alert-test',6,600000);
+   const value=await req.json() as {endpoint?:unknown};
+   if(typeof value?.endpoint!=='string'||value.endpoint.length>4096)throw new ApiError(400,'Invalid device');
+   const status=await notifyAdmission(db,env.ADMIN_EMAIL!,value.endpoint);
+   return json({status});
+  }
   if(path==='/api/admin/notifications'){
    if(method==='GET')return json({publicKey:await notificationKey(db)});
    if(method==='POST'||method==='DELETE'){
-    const value=await req.json() as {endpoint?:unknown};
-    if(!await subscribeDevice(db,value?.endpoint,await digest(session.session.id),method==='DELETE'))
+    const value=await req.json() as {endpoint?:unknown;keys?:unknown};
+    if(!await subscribeDevice(db,value?.endpoint,await digest(session.session.id),method==='DELETE',value.keys))
      throw new ApiError(400,'Unsupported browser notification service.');
     return json({ok:true});
    }
