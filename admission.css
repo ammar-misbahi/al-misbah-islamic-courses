@@ -115,3 +115,11 @@ html:has(#submissionProgress[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){.submission-spinner{animation:none}}
 
 .review-application .review-next-step{background:#14866316;border-inline-start:3px solid #35886a;border-radius:9px;padding:12px 14px;line-height:1.55;margin-block:14px}
+
+#tracking output:has(.track-item){display:grid;gap:12px;padding:0;background:none}
+.track-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:16px;border:1px solid var(--line);border-radius:14px;text-align:start}
+.track-item bdi{overflow-wrap:anywhere;font:600 1rem/1.4 monospace}
+.track-item small{grid-column:1/-1;font-weight:500}
+.track-status{font-size:.875rem;padding:5px 10px;border-radius:16px;color:#704009;background:#fff0cd}
+.track-status:is(.paid,.waived){background:#dcf5e8;color:#104d3a}
+@media(max-width:460px){.track-item{grid-template-columns:1fr;justify-items:start}.track-item small{grid-row:2}}

@@ -33,7 +33,7 @@ export function applyPublicContent(input:SiteSettings & {ready?:boolean}){
   action.dataset.label??=action.textContent||'';
   action.dataset.target??=action.getAttribute('href')||'/admission/';
   const choice=new URL(action.dataset.target,location.origin).searchParams.get('batch');
-  const open=c.admissionOpen&&(!choice||available(c.course,choice));
+  const open=offline||(c.admissionOpen&&(!choice||available(c.course,choice)));
   action.href=open?action.dataset.target:'/contact/';
   const closed=lang==='ur'?'رابطہ کریں':lang==='hi'?'संपर्क करें':'Enquire';
   const time=action.querySelector<HTMLElement>('[data-time]');

@@ -1,3 +1,4 @@
+import {limitPhone} from './phone-limit';
 import {available,schedule,preferences as feePlans,sessionTime} from './course';
 // Direct admission only. No personal data is transmitted to WhatsApp.
 import {mountPhoto,selectedPhoto,clearPhoto,processingPhoto} from './admission-photo';
@@ -98,9 +99,10 @@ type SavedApplication={id:string;studentCode?:string;batch:string;fee:number;adm
 function completeApplication(result:SavedApplication){
  registrationId=result.studentCode||result.id;
  confirmation={fee:result.fee,admissionFee:result.admissionFee,batch:result.batch,savings:result.savings};
+ const attempt=attemptId;
  recovery='idle';rememberAttempt('');clearPhoto();updateState();$('#review')?.focus();
  try{
-  sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,...confirmation,lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));
+  sessionStorage.setItem(SUCCESS_STORAGE,JSON.stringify({id:registrationId,attempt,...confirmation,lang:document.documentElement.lang,dark:document.documentElement.classList.contains('dark')}));
   location.replace('/application-success/');
  }catch{/* Retain inline confirmation if session storage is unavailable. */}
 }
@@ -166,7 +168,7 @@ async function confirmApplication(form:HTMLFormElement,mobileNumber:string){
  const d=document.createElement('dialog');
  d.className='review-application';
  const text=(tag:string,content:string)=>{const node=document.createElement(tag);node.textContent=content;d.append(node);return node};
- text('small',locale('Step 3 of 3','चरण 3 / 3','مرحلہ ۳ از ۳'));
+ text('small',locale('Step 2 of 2','चरण 2 / 2','مرحلہ ۲ از ۲'));
  text('h2',locale('Review your application','आवेदन जाँचें','درخواست دیکھیں'));
  for(const id of ['student','guardian','countryCode','mobile','batch','language']){
   const field=form.querySelector<HTMLInputElement|HTMLSelectElement>('#'+id);
@@ -365,7 +367,7 @@ function updateFeeCard(){
  const picker=$<HTMLSelectElement>('#batch');
  if(link&&!picker){
   link.dataset.target='/admission/?batch='+selectedPlan;
-  const open=!configLoaded||!!config?.ready&&planAllowed();
+  const open=!config?.ready||planAllowed();
   link.href=open?link.dataset.target:'/contact/';
   link.dataset.label??=link.textContent||'';
   link.textContent=open?link.dataset.label:locale('Enquire','संपर्क करें','رابطہ کریں');
@@ -494,6 +496,7 @@ function enhance(){
  select.value=country;mobile.before(phoneBox);phoneBox.append(select,mobile);mobile.dir='ltr';mobile.maxLength=25;mobile.autocomplete='tel-national';
  mobile.closest('label')!.htmlFor='mobile';
  mobile.inputMode='tel';
+ limitPhone(mobile,()=>select.value,value=>phone?.validatePhoneNumberLength(value,select.value as CountryCode)==='TOO_LONG');
  select.setAttribute('aria-describedby','mobileIssue');
  let phoneFailed=false,loading:Promise<void>|undefined;
  const parse=()=>phone?.parsePhoneNumberFromString(mobile.value.trim(),{defaultCountry:select.value as CountryCode,extract:false});
@@ -547,7 +550,7 @@ function enhance(){
  const inputs=form.querySelector('.inputs')!;
  const email=document.createElement('input');email.type='email';email.maxLength=150;email.id='email';email.autocomplete='email';email.value=emailDraft;email.oninput=()=>{emailDraft=email.value};const emailLabel=el('label','',locale('Email (optional)','ईमेल (वैकल्पिक)','ای میل (اختیاری)'));emailLabel.append(email);inputs.append(emailLabel);
  mountPhoto(inputs,locale,updateState);
- const check=bindChecks(form,()=>phoneIssue(mobile.value,select.value as CountryCode,phone,phoneFailed));
+ const check=bindChecks(form,()=>mobile.dataset.lengthError||phoneIssue(mobile.value,select.value as CountryCode,phone,phoneFailed));
  const retry=el('button','under',locale('Retry connection','दोबारा कोशिश करें','دوبارہ کوشش کریں')) as HTMLButtonElement;retry.type='button';retry.id='retryAdmission';retry.onclick=()=>void refresh();form.append(retry);
  form.onsubmit=async e=>{
   e.preventDefault();

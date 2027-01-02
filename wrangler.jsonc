@@ -26,7 +26,7 @@
   "build": {
     "command": "npm run build"
   },
-  "triggers": {"crons":["17 */6 * * *"]},
+  "triggers": {"crons":["17 */6 * * *","*/5 * * * *"]},
   "durable_objects": {"bindings":[{"name":"CHAT","class_name":"CourseChat"}]},
   "migrations": [{"tag":"chat-v1","new_sqlite_classes":["CourseChat"]}],
   "assets": {

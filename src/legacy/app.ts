@@ -95,7 +95,7 @@ if(!reuse){
 <h1>${t('Understand Islam.<br><i>Live it daily.</i>','دین کو سمجھیں،<br><i>زندگی میں اپنائیں۔</i>','दीन को समझें।<br><i>ज़िंदगी में अपनाएँ।</i>')}</h1>
 <div class="hero-body"><a class="byline" href="/about-mufti-muhammad-ammar-misbahi/">${tr('Study with|استاد|उस्ताद')} <span data-teacher-link>${t('Mufti Muhammad Ammar Misbahi','مفتی محمد عمار مصباحی','मुफ़्ती मुहम्मद अम्मार मिस्बाही')}</span>.</a>
 <p class="lead">${tr('Learn the essentials of faith, prayer and daily life, with time for your questions.|ایمان، نماز اور روزمرہ زندگی کے ضروری مسائل سیکھیں اور اپنے سوالات بھی پوچھیں۔|ईमान, नमाज़ और रोज़मर्रा की ज़िंदगी की ज़रूरी बातें सीखें और अपने सवाल भी पूछें।')}</p></div>
-<div class="row cta"><a class="btn gold" data-apply href="/fees/">${tr(routes.admission[1])}</a><a class="sample-link" href="#topics">${tr('Explore lessons|اسباق دیکھیں|सबक़ देखें')} <span aria-hidden="true">↓</span></a></div>
+<div class="row cta"><a class="btn gold" data-apply href="/admission/">${tr(routes.admission[1])}</a><a class="sample-link" href="#topics">${tr('Explore lessons|اسباق دیکھیں|सबक़ देखें')} <span aria-hidden="true">↓</span></a></div>
 <div class="limit" role="status">${tr('Checking admissions…|داخلے کی معلومات…|दाख़िले की जानकारी…')}</div></div>
 <picture class="campus"><source media="(max-width:760px)" width="1390" height="1132" srcset="/phone-420.webp 420w, /phone-780.webp 780w, /phone-1120.webp 1120w" sizes="100vw"><img fetchpriority="high" src="/classroom-864.webp" srcset="/classroom-512.webp 512w, /classroom-864.webp 864w, /classroom-1280.webp 1280w, /classroom-1706.webp 1706w" sizes="(max-width:1020px) 58vw, (min-width:1621px) 1010px, 64vw" width="1706" height="922" alt="${tr('Mufti Muhammad Ammar Misbahi and an illustration of Al Jamiatul Ashrafia, Mubarakpur|مفتی محمد عمار مصباحی اور الجامعۃ الاشرفیہ مبارک پور|मुफ़्ती मुहम्मद अम्मार मिस्बाही और अल जामिअतुल अशरफ़िया, मुबारकपुर')}"></picture></div>
 <div class="wrap course-facts">
@@ -109,7 +109,7 @@ ${portrait}
 <div class="schedule-choices">${sessionCards('schedule')}</div></div></section>`,
    topics:(action='',plan='')=>`<section class="wrap" id="topics"><div class="section-title"><h2>${t('What you’ll learn','آپ کیا سیکھیں گے؟')}</h2>${action}</div>${plan}
 <div class="grid">${topics.map(lessonCard).join('')}</div>
-<a class="btn lesson-apply" href="/fees/" data-apply>${tr('Apply for this course|کورس میں داخلہ لیں|इस कोर्स के लिए आवेदन करें')} ↗</a></section>`,
+<a class="btn lesson-apply" href="/admission/" data-apply>${tr('Apply for this course|کورس میں داخلہ لیں|इस कोर्स के लिए आवेदन करें')} ↗</a></section>`,
    fees:()=>`<section id="fees" class="price"><div class="wrap split"><div><div class="tag">${t('Course fees','کورس فیس')}</div><h2>${tr('One session per day|روزانہ ایک کلاس|रोज़ एक क्लास')}</h2>
 <p>${tr('Choose a time for all 30 days. If either time works, your teacher will assign you one batch.|۳۰ دن کے لیے ایک وقت منتخب کریں۔ اگر دونوں وقت مناسب ہوں تو استاد ایک کلاس طے کریں گے۔|30 दिनों के लिए एक समय चुनें। अगर दोनों समय ठीक हैं तो उस्ताद एक बैच तय करेंगे।')}</p>
 <p>${tr('After you apply, confirm your place on WhatsApp before paying via the teacher’s QR code.|درخواست کے بعد فیس دینے سے پہلے واٹس ایپ پر اپنی سیٹ اور استاد کے کیو آر کوڈ کی تصدیق کریں۔|आवेदन के बाद WhatsApp पर अपनी सीट पक्की करें। फिर उस्ताद के QR कोड से भुगतान करें।')}</p>

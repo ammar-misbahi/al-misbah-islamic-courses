@@ -127,7 +127,7 @@ class SessionEnded extends Error{
 }
 async function api<T=any>(route:string,method='GET',data?:unknown):Promise<T>{
  const r=await fetch('/api/'+route,{
-  method,credentials:'same-origin',cache:'no-store',signal:route==='admin/logout'?AbortSignal.timeout(15000):undefined,
+  method,credentials:'same-origin',cache:'no-store',signal:(route==='admin/logout'||route.startsWith('admin/notifications'))?AbortSignal.timeout(15000):undefined,
   headers:data&&!(data instanceof FormData)?{'Content-Type':'application/json'}:{},
   body:data instanceof FormData?data:data?JSON.stringify(data):undefined
  });
@@ -1093,7 +1093,7 @@ async function shell(){
   location.replace('/admin/chat/');
   return;
  }
- selected=pageFromLocation();history.replaceState({index:historyIndex},'',routeForPage(selected));frame();
+ selected=pageFromLocation();history.replaceState({index:historyIndex},'',routeForPage(selected));frame();restoreAlerts(api);
  const rev=++loadRevision;
  $('#view').innerHTML=loader('Connecting to your databases…');
  try{await api('admin/setup','POST')}catch(e){
@@ -1101,7 +1101,7 @@ async function shell(){
   $('#view').innerHTML='<div class="panel"><h2>Database setup needs attention</h2><p>'+escape((e as Error).message)+'</p><button class="btn" id="retrySetup">Retry database setup</button></div>';
   $('#retrySetup').onclick=()=>void shell();return;
  }
- if(rev===loadRevision){restoreAlerts(api);await load()}
+ if(rev===loadRevision)await load()
 }
 async function startAdmin(){
  try{

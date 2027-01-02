@@ -4,7 +4,8 @@ import {digest} from './account';
 
 type Keys={_id:string;publicKey:string;privateKey:JWK};
 type BrowserKeys={p256dh:string;auth:string};
-type Device={keys?:BrowserKeys;_id:string;endpoint:string;session:string;expiresAt?:Date};
+export type AlertEvent={tag:string;at:number};
+type Device={pending?:AlertEvent[];keys?:BrowserKeys;_id:string;endpoint:string;session:string;pendingAt?:number;expiresAt?:Date};
 const devices=(db:Db)=>db.collection<Device>('admin_alert_devices');
 const keys=(db:Db)=>db.collection<Keys>('admin_alert_config');
 export async function notificationKey(db:Db){
@@ -40,7 +41,7 @@ export async function subscribeDevice(db:Db,input:unknown,session:string,remove:
 }
 export const forgetSession=(db:Db,session:string)=>devices(db).deleteMany({session});
 
-// RFC 8291, one final aes128gcm record. Only an event type and a random
+// RFC 8291, one final aes128gcm record. Only an event type and a non-personal
 // delivery tag are sent. The notification contains no applicant details.
 async function pushBody(keys:BrowserKeys,test:boolean,tag:string){
  const subtle=crypto.subtle;
@@ -64,19 +65,34 @@ async function pushBody(keys:BrowserKeys,test:boolean,tag:string){
  const encrypted=await subtle.encrypt({name:'AES-GCM',iv},key,new Uint8Array([...data,2]));
  return new Uint8Array([...salt,0,0,16,0,sender.length,...sender,...new Uint8Array(encrypted)]);
 }
-export async function notifyAdmission(db:Db,email:string,testEndpoint?:string){
+// Each browser owns its pending events. Explicit logout removes its queue too.
+export async function queueAdmission(db:Db,event:AlertEvent){
+ await devices(db).updateMany({},{$addToSet:{pending:event}});
+}
+export async function notifyAdmission(db:Db,email:string,testEndpoint?:string,delivery?:AlertEvent|'retry'){
  const test=testEndpoint!==undefined;
- const list=await devices(db).find(test?{_id:await digest(testEndpoint)}:{}).toArray();
+ const now=Date.now();
+ if(delivery==='retry'){
+  await devices(db).updateMany({'pending.at':{$lte:now-86400000}},{$pull:{pending:{at:{$lte:now-86400000}}}});
+ }
+ const devicesToSend=await devices(db).find(test?{_id:await digest(testEndpoint)}:delivery==='retry'?
+  {$or:[{'pending.at':{$lt:now-60000}},{pendingAt:{$gt:now-86400000}}]}:{}).toArray();
+ const list=devicesToSend.flatMap(d=>{
+  if(delivery!=='retry')return [{d,event:delivery}];
+  const events=(d.pending||[]).filter(e=>e.at>now-86400000&&e.at<now-60000);
+  if(d.pendingAt&&d.pendingAt>now-86400000)events.push({tag:'admission-'+d.pendingAt,at:d.pendingAt});
+  return events.map(event=>({d,event}));
+ });
  if(!list.length)return 410;
  const pair=await keys(db).findOne({_id:'vapid'});
  if(!pair)return 503;
  const key=await importJWK(pair.privateKey,'ES256');
- const results=await Promise.all(list.map(async d=>{
+ const results=await Promise.all(list.map(async ({d,event})=>{
   const audience=provider(d.endpoint);if(!audience)return 400;
   if(test&&!d.keys)return 410;
   try{
    const token=await new SignJWT({sub:'mailto:'+email}).setProtectedHeader({typ:'JWT',alg:'ES256'}).setAudience(audience).setExpirationTime('1h').sign(key);
-   const topic=crypto.randomUUID().replaceAll('-','');
+   const topic=event?.tag||crypto.randomUUID().replaceAll('-','');
    // Previously registered devices upgrade when the admin dashboard reopens.
    const body=d.keys?await pushBody(d.keys,test,topic):new Uint8Array(0);
    for(let attempt=0;attempt<3;attempt++){
@@ -86,7 +102,15 @@ export async function notifyAdmission(db:Db,email:string,testEndpoint?:string){
      const headers=new Headers({Authorization:'vapid t='+token+', k='+pair.publicKey,TTL:test?'60':'86400',Urgency:'high',Topic:topic});
      if(body.length){headers.set('Content-Encoding','aes128gcm');headers.set('Content-Type','application/octet-stream')}
      const res=await fetch(d.endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers,body});
-     if(res.ok)return res.status;
+     if(res.ok){
+      if(event){
+       const update=d.pendingAt===event.at&&topic==='admission-'+event.at
+        ?devices(db).updateOne({_id:d._id,pendingAt:event.at},{$unset:{pendingAt:''}})
+        :devices(db).updateOne({_id:d._id},{$pull:{pending:{tag:topic}}});
+       await update.catch(()=>console.warn('Could not clear accepted alert'));
+      }
+      return res.status;
+     }
      if(res.status===410||res.status===404){
       await devices(db).deleteOne({_id:d._id,session:d.session});return 410;
      }

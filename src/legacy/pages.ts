@@ -29,7 +29,7 @@ function journeyMarkup(profile){
 function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const path=location.pathname.replace(/\/?$/,'/')
  const key=Object.keys(routes).find(k=>routes[k][0]===path)||'missing'
- const link=(k,cls='',label='')=>`<a href="${routes[k==='admission'&&cls&&key!=='admission'?'fees':k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
+ const link=(k,cls='',label='')=>`<a href="${routes[k][0]}" class="${cls}" ${key===k?'aria-current="page"':''} ${k==='admission'?'data-apply':''}>${label||tr(routes[k][1])}</a>`
  const related={syllabus:routes.course[0]+'#topics',schedule:routes.join[0]+'#class-times',faq:'/#faq',contact:'/#get-help',policies:'/#admission-rules'}
  const links=keys=>keys.map(k=>related[k]?`<a href="${related[k]}">${tr(routes[k][1])}</a>`:link(k)).join('')
  const headerAction=link('chat','btn chat-link',icon('M21 11a9 9 0 0 1-13 8l-6 2 2-6a9 9 0 1 1 17-4Z')+tr('Ask a question|سوال کریں|सवाल पूछें'))+(['course','teacher','syllabus','schedule','fees','faq','policies','privacy'].includes(key)?link('admission','btn apply-link'):'')
@@ -108,7 +108,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   <div class="wrap help-actions">${link('chat','btn')}<a class="btn" href="${contact}">WhatsApp ↗</a></div>
   <div id="support-links" hidden>${supportLinks()}</div></section>`
  const questions=()=>`<div class="home-answers wrap">${p.faq(more('#questions',routes.faq[1],'questions'),faqSearch())}</div>`
- const steps=n=>`<div class="apply-progress wrap"><div class="progress-rail"><div></div></div><span>${tr('Step|مرحلہ|चरण')} <b>${n+1}</b> ${tr('of|از|में से')} 3</span></div><ol class="apply-steps wrap">${['Batch|وقت|बैच','Details|تفصیلات|जानकारी','Review|جائزہ|समीक्षा'].map((label,i)=>`<li ${n===i?'aria-current="step"':''}><b>${i+1}</b>${tr(label)}</li>`).join('')}</ol>`
+ const steps=n=>`<div class="apply-progress wrap"><div class="progress-rail"><div></div></div><span>${tr('Step|مرحلہ|चरण')} <b>${n+1}</b> ${tr('of|از|में से')} 2</span></div><ol class="apply-steps wrap">${['Details|تفصیلات|जानकारी','Review|جائزہ|समीक्षा'].map((label,i)=>`<li ${n===i?'aria-current="step"':''}><b>${i+1}</b>${tr(label)}</li>`).join('')}</ol>`
  const classroom=()=>`<section class="class-overview"><div class="wrap">
   <div class="class-copy"><div class="tag zoom-tag">${zoomIcon}${tr('Live on Zoom|زوم پر براہِ راست|Zoom पर लाइव')}</div>
    ${head('Inside a class|کلاس میں کیا ہوگا؟|क्लास में क्या होगा?',more(routes.course[0],routes.course[1]))}
@@ -118,7 +118,7 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
  const guide=()=>`<section class="wrap enrol-guide">
   <div class="guide-lead"><div class="tag">${tr('For new students|نئے طلبہ کے لیے|नए विद्यार्थियों के लिए')}</div>
   ${head('How admission works|داخلے کا طریقہ|दाख़िला कैसे लें',more('#admission-rules',routes.policies[1],'admission-rules'))}
-  ${link('fees','btn guide-batch',tr('Choose a batch|کلاس کا وقت منتخب کریں|बैच चुनें')+' →')}${link('track','track-link')}
+  ${link('admission','btn guide-batch',tr('Choose a batch|کلاس کا وقت منتخب کریں|बैच चुनें')+' →')}${link('track','track-link')}
 </div>
   <ol>
    <li><h3><a class="guide-schedule" href="#class-times">${tr('See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें')} →</a></h3>
@@ -142,8 +142,8 @@ function pageLayout({contact,zoom,topics,portrait,parts:p}){
   teacher:()=>profile()+journey()+nextStep('course','Explore the course|کورس کی تفصیل|कोर्स की जानकारी'),
   syllabus:()=>title('Your learning plan|آپ کا تعلیمی منصوبہ|आपकी पढ़ाई का प्लान')+lessons()+nextStep('schedule','See class times|کلاس کے اوقات دیکھیں|क्लास का समय देखें'),
   schedule:()=>title('Class timings|کلاس کے اوقات|क्लास का समय')+p.schedule()+session+nextStep('fees','Review batch and fees|وقت اور فیس دیکھیں|बैच और फ़ीस देखें'),
-  fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+steps(0)+p.fees()+'<div class="wrap next-step">'+trackLink+'</div>',
-  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(1)+'<div class="wrap track-entry">'+trackLink+'</div>'+(HAS_ADMISSION?admissionPanel():''),
+  fees:()=>title('Apply for admission|کورس میں داخلہ|कोर्स में दाख़िला')+p.fees()+'<div class="wrap next-step">'+trackLink+'</div>',
+  admission:()=>title('Apply for admission|درخواست داخلہ|दाख़िले के लिए आवेदन')+steps(0)+'<div class="wrap track-entry">'+trackLink+'</div>'+(HAS_ADMISSION?admissionPanel():''),
   faq:()=>title('Student and parent FAQs|طلبہ اور والدین کے سوالات|छात्रों और अभिभावकों के सवाल')+faqSearch()+p.faq()+nextStep('contact','Ask another question|مزید سوال پوچھیں|एक और सवाल पूछें'),
   join:()=>title(routes.join[1])+`<section class="wrap join-times">
    <p>${tr('Use the time you chose at admission.|داخلے کے وقت منتخب کردہ وقت پر آئیں۔|दाख़िले के वक़्त चुने गए समय पर आएँ।')}</p>

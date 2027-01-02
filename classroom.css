@@ -282,7 +282,7 @@ main[data-page=fees] .wrap.page-heading,main[data-page=admission] .wrap.page-hea
 .apply-progress { margin:16px auto 24px; color:var(--accent); text-transform:uppercase; letter-spacing:.1em; font-weight:600; font-size:14px }
 .progress-rail { height:7px; width:100%; background:var(--line); border-radius:6px; margin-bottom:10px }
 .progress-rail>div { background:var(--ink); height:100%; border-radius:6px; width:33.333% }
-[data-page=admission] .progress-rail>div { width:66.666% }
+[data-page=admission] .progress-rail>div { width:50% }
 .apply-steps { display:none }
 #fees .split { width:min(90%,720px); display:flex; flex-direction:column-reverse; gap:8px }
 #fees .split>div { width:100% }
